@@ -1,7 +1,7 @@
 """
 Cria o banco de dados SQLite do sistema legado (`instituicao.db`), com usuários
-cadastrados, cargos simulados (incluindo Usuário Master) e associação de UID/HCE
-para liberação da catraca.
+cadastrados, dados sensíveis fictícios (CPF, nascimento, endereço, telefone),
+cargos simulados (incluindo Usuário Master) e associação de UID/HCE.
 
 Rode manualmente se quiser resetar o banco:
     python3 seed_db.py
@@ -27,6 +27,15 @@ FALLBACK_ALUNOS = [
     ("11202320258", "GABRIEL GOMES SANTOS", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0004"),
     ("11202532639", "HAYDAR HUSSEIN MOHSEN", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "536BCD0D"),
     ("11202021735", "MURILO POCARLI DE CARVALHO", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0006"),
+]
+
+ENDERECOS_SIM = [
+    "Av. dos Estados, 5001 - Bangú, Santo André/SP",
+    "Rua Santa Adélia, 166 - Santo André/SP",
+    "Rua das Figueiras, 410 - Jardim, Santo André/SP",
+    "Av. Industrial, 890 - Campestre, Santo André/SP",
+    "Av. Atlântica, 320 - Valparaíso, Santo André/SP",
+    "Rua XV de Novembro, 200 - Centro, São Bernardo/SP",
 ]
 
 
@@ -90,7 +99,10 @@ def criar_banco():
             validade TEXT NOT NULL DEFAULT '2027-03-31',
             foto_url TEXT NOT NULL DEFAULT '',
             entrada TEXT NOT NULL DEFAULT '2023.2',
-            cargo TEXT NOT NULL DEFAULT 'Estudante'
+            cargo TEXT NOT NULL DEFAULT 'Estudante',
+            data_nascimento TEXT NOT NULL DEFAULT '2003-04-15',
+            endereco TEXT NOT NULL DEFAULT 'Av. dos Estados, 5001 - Santo André/SP',
+            telefone TEXT NOT NULL DEFAULT '(11) 99999-0000'
         )
     """)
 
@@ -106,22 +118,13 @@ def criar_banco():
 
     alunos_db = [
         (
-            "MASTER-001",
-            "UID-MASTER-01",
-            "TOKEN_MASTER_01",
-            "ADMINISTRADOR MASTER (NTI)",
-            "000.000.000-01",
-            "master.nti@ufabc.edu.br",
-            "NTI-ADMIN",
-            "Núcleo de Tecnologia da Informação",
-            "ativo",
+            "MASTER-001", "UID-MASTER-01", "TOKEN_MASTER_01",
+            "ADMINISTRADOR MASTER (NTI)", "000.111.222-99",
+            "master.nti@ufabc.edu.br", "NTI-ADMIN",
+            "Núcleo de Tecnologia da Informação", "ativo",
             "catraca_principal,biblioteca,refeitorio",
-            "MASTER ADMIN",
-            "master",
-            "2029-12-31",
-            "",
-            "2020.1",
-            "Usuário Master",
+            "MASTER ADMIN", "master", "2029-12-31", "", "2020.1", "Usuário Master",
+            "1985-06-10", "Bloco A - Sala 102, Campus Santo André/SP", "(11) 4996-0001",
         )
     ]
 
@@ -131,25 +134,16 @@ def criar_banco():
         ultimo_nome = nome.split()[-1].lower()
         cpf_ficticio = f"{100 + idx:03d}.{200 + idx:03d}.{300 + idx:03d}-{10 + idx:02d}"
         email_ficticio = f"{primeiro_nome}.{ultimo_nome}@aluno.ufabc.edu.br"
+        nasc_ficticio = f"200{idx % 5}-0{(idx % 9) + 1}-{10 + idx:02d}"
+        end_ficticio = ENDERECOS_SIM[(idx - 1) % len(ENDERECOS_SIM)]
+        tel_ficticio = f"(11) 98{idx:03d}-{1000 + idx * 111:04d}"
         recursos = "catraca_principal,biblioteca,refeitorio" if status == "ATIVO" else ""
 
         alunos_db.append((
-            ra,
-            uid,
-            gerar_codigo_hce(uid),
-            nome,
-            cpf_ficticio,
-            email_ficticio,
-            turma,
-            curso,
-            status.lower(),
-            recursos,
-            "ESTUDANTE",
-            "graduacao",
-            "2027-03-31",
-            "",
-            inferir_entrada(ra),
-            "Estudante",
+            ra, uid, gerar_codigo_hce(uid), nome, cpf_ficticio, email_ficticio,
+            turma, curso, status.lower(), recursos, "ESTUDANTE", "graduacao",
+            "2027-03-31", "", inferir_entrada(ra), "Estudante",
+            nasc_ficticio, end_ficticio, tel_ficticio,
         ))
 
     extras = [
@@ -160,6 +154,7 @@ def criar_banco():
             "Mestrado em Ciência da Computação", "ativo",
             "catraca_principal,biblioteca,refeitorio",
             "PÓS-GRADUAÇÃO", "pos", "2027-03-31", "", "2025.1", "Pós-graduação",
+            "1998-03-15", "Rua Catequese, 512 - Santo André/SP", "(11) 97711-2233",
         ),
         (
             "FUNC-00231", "UID-FUNC-01", "TOKEN_FUNC_001",
@@ -168,6 +163,7 @@ def criar_banco():
             "Pró-Reitoria de Graduação · Secretaria", "ativo",
             "catraca_principal,biblioteca,refeitorio",
             "FUNCIONÁRIO", "funcionario", "2028-12-31", "", "2021.2", "Técnico Administrativo",
+            "1989-10-09", "Av. Pereira Barreto, 1400 - Santo André/SP", "(11) 96622-3344",
         ),
         (
             "DOC-00412", "UID-DOC-01", "TOKEN_DOC_001",
@@ -176,6 +172,7 @@ def criar_banco():
             "Centro de Matemática, Computação e Cognição", "ativo",
             "catraca_principal,biblioteca,refeitorio",
             "DOCENTE", "funcionario", "2028-12-31", "", "2019.1", "Docente",
+            "1978-11-22", "Rua Bela Vista, 880 - São Bernardo/SP", "(11) 95533-4455",
         ),
         (
             "11202488888", None, None,
@@ -184,12 +181,13 @@ def criar_banco():
             "Engenharia de Gestão", "ativo",
             "catraca_principal,biblioteca,refeitorio",
             "ESTUDANTE", "graduacao", "2027-03-31", "", "2024.2", "Estudante",
+            "2004-01-18", "Rua Oratório, 88 - Santo André/SP", "(11) 94455-6677",
         ),
     ]
     alunos_db.extend(extras)
 
     cur.executemany(
-        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         alunos_db,
     )
 

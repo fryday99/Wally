@@ -219,6 +219,9 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
         ("foto_url", "TEXT NOT NULL DEFAULT ''"),
         ("entrada", "TEXT NOT NULL DEFAULT '2023.2'"),
         ("cargo", "TEXT NOT NULL DEFAULT 'Estudante'"),
+        ("data_nascimento", "TEXT NOT NULL DEFAULT '01/01/2000'"),
+        ("endereco", "TEXT NOT NULL DEFAULT 'Endereço não informado'"),
+        ("telefone", "TEXT NOT NULL DEFAULT '(11) 90000-0000'"),
     ]
     for nome_col, definicao in alteracoes:
         if nome_col not in cols:
@@ -730,6 +733,10 @@ async def admin_adicionar(
     status: str = Form("ativo"),
     turma: str = Form("TDB2ESMA002-23SA"),
     entrada: str = Form("2023.2"),
+    cpf: str = Form(""),
+    data_nascimento: str = Form(""),
+    endereco: str = Form(""),
+    telefone: str = Form(""),
     foto: Optional[UploadFile] = File(None),
 ):
     uid_norm = normalizar_uid(uid) or None
@@ -768,7 +775,8 @@ async def admin_adicionar(
                 UPDATE alunos
                 SET uid_carteirinha = ?, codigo_hce = ?, nome = ?, curso = ?, turma = ?,
                     entrada = ?, status = ?, recursos_autorizados = ?, titulo = ?,
-                    nivel = ?, foto_url = ?, cargo = ?
+                    nivel = ?, foto_url = ?, cargo = ?, cpf = ?,
+                    data_nascimento = ?, endereco = ?, telefone = ?
                 WHERE token = ?
                 """,
                 (
@@ -777,7 +785,12 @@ async def admin_adicionar(
                     turma.strip() or existente_ra["turma"],
                     entrada.strip() or existente_ra["entrada"],
                     status_final, recursos, titulo_final,
-                    nivel_final, foto_final, cargo.strip() or existente_ra["cargo"], ra,
+                    nivel_final, foto_final, cargo.strip() or existente_ra["cargo"],
+                    cpf.strip() or existente_ra["cpf"],
+                    data_nascimento.strip() or existente_ra["data_nascimento"],
+                    endereco.strip() or existente_ra["endereco"],
+                    telefone.strip() or existente_ra["telefone"],
+                    ra,
                 ),
             )
         else:
@@ -787,17 +800,21 @@ async def admin_adicionar(
                 INSERT INTO alunos (
                     token, uid_carteirinha, codigo_hce, nome, cpf, email, turma,
                     curso, status, recursos_autorizados, titulo, nivel, validade,
-                    foto_url, entrada, cargo
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    foto_url, entrada, cargo, data_nascimento, endereco, telefone
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    ra, uid_norm, hce_norm, nome_norm, "000.000.000-00",
+                    ra, uid_norm, hce_norm, nome_norm,
+                    cpf.strip() or "000.000.000-00",
                     f"{primeiro}.{ra.lower()}@ufabc.edu.br",
                     turma.strip() or "TDB2ESMA002-23SA",
                     curso.strip() or "CIÊNCIA E TECNOLOGIA/PROGRAD",
                     status_final, recursos, titulo_final,
                     nivel_final, "2027-03-31", foto_salva,
                     entrada.strip() or "2023.2", cargo.strip() or "Estudante",
+                    data_nascimento.strip() or "01/01/2000",
+                    endereco.strip() or "Rua Simulação, 100 - Santo André/SP",
+                    telefone.strip() or "(11) 90000-0000",
                 ),
             )
 
@@ -925,6 +942,7 @@ def render_sigaa_admin_html() -> str:
           <option value="discente">🎓 Discente (Somente Leitura)</option>
         </select>
       </label>
+      <button type="button" class="btn-sigaa" id="btn-force-master" onclick="ativarModoMaster()" style="padding:2px 8px;font-size:10.5px;background:#F5C542;color:#102247;border-color:#d4a520">👑 Entrar como Master</button>
       <span>| Período: <strong>2026.3</strong></span>
     </div>
   </div>
@@ -944,6 +962,7 @@ def render_sigaa_admin_html() -> str:
   <div class="sigaa-modules">
     <a class="mod-link active" href="/admin">👥 Usuários &amp; Cargos (Admin)</a>
     <a class="mod-link" href="/backlog">📋 Backlog (Credenciais, Acessos &amp; Cadastro UID)</a>
+    <a class="mod-link" href="#lgpd-demo-box">🔐 Dados Sensíveis vs. Broker (LGPD)</a>
     <a class="mod-link" href="#cargos-matriz">🛡️ Matriz de Cargos</a>
     <a class="mod-link" href="#turmas-box">📚 Turmas 2026.3</a>
   </div>
@@ -974,6 +993,7 @@ def render_sigaa_admin_html() -> str:
               <tr>
                 <th>Usuário</th>
                 <th>Matrícula / ID</th>
+                <th>CPF / Nasc. (Sensível)</th>
                 <th>Cargo Simulado</th>
                 <th>Status</th>
                 <th>Ações</th>
@@ -1004,6 +1024,10 @@ def render_sigaa_admin_html() -> str:
             <label class="fld">Curso / Setor<input class="s-in" name="curso" id="new-curso" value="CIÊNCIA E TECNOLOGIA/PROGRAD"></label>
             <label class="fld">Turma / Unidade<input class="s-in" name="turma" id="new-turma" value="TDB2ESMA002-23SA"></label>
             <label class="fld">Entrada<input class="s-in" name="entrada" id="new-entrada" value="2024.2"></label>
+            <label class="fld">CPF (Simulação)<input class="s-in" name="cpf" id="new-cpf" placeholder="Ex: 123.456.789-00"></label>
+            <label class="fld">Nascimento (Simulação)<input class="s-in" name="data_nascimento" id="new-nasc" placeholder="Ex: 15/08/2003"></label>
+            <label class="fld">Telefone (Simulação)<input class="s-in" name="telefone" id="new-tel" placeholder="Ex: (11) 99999-0000"></label>
+            <label class="fld" style="grid-column:span 2">Endereço (Simulação)<input class="s-in" name="endereco" id="new-end" placeholder="Ex: Rua Simulação, 100 - Santo André/SP"></label>
             <label class="fld">Status
               <select class="s-in" name="status" id="new-status">
                 <option value="ativo">ATIVO</option>
@@ -1036,6 +1060,29 @@ def render_sigaa_admin_html() -> str:
               <tr><td><span class="pill-cargo">Discente</span></td><td>❌ Não</td><td>❌ Não</td><td>❌ Não</td><td>❌ Restrito</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- DEMONSTRAÇÃO LGPD: LEGADO SENSÍVEL VS BROKER ESSENCIAL -->
+      <div class="sigaa-box" id="lgpd-demo-box">
+        <div class="sigaa-box-hd">
+          <span>🔐 Demonstração LGPD: Dados Sensíveis no Legado vs. Broker</span>
+          <button type="button" class="btn-sigaa" onclick="testarConsultaBroker()">🧪 Simular Consulta do Broker (/validar)</button>
+        </div>
+        <div class="sigaa-box-bd">
+          <p style="margin:0 0 8px;color:#334">
+            Selecione qualquer usuário na tabela acima para comparar os <strong>dados pessoais sensíveis (simulação)</strong> armazenados apenas no Sistema Legado com a resposta mínima que o <strong>Broker</strong> recebe na catraca.
+          </p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div style="background:#FFF5F5;border:1px solid #E2A3A3;padding:8px">
+              <div style="font-weight:bold;color:#8B1A1A;margin-bottom:4px">🏛️ Banco Legado (instituicao.db) — Dados Sensíveis</div>
+              <pre id="lgpd-legacy-json" style="margin:0;font-size:10px;white-space:pre-wrap;word-break:break-all;color:#3B0D0D">Selecione um usuário...</pre>
+            </div>
+            <div style="background:#F2FBF4;border:1px solid #8FD19E;padding:8px">
+              <div style="font-weight:bold;color:#145A28;margin-bottom:4px">🛡️ Broker (GET /validar) — Apenas o Essencial</div>
+              <pre id="lgpd-broker-json" style="margin:0;font-size:10px;white-space:pre-wrap;word-break:break-all;color:#0F3D1C">Clique em "Simular Consulta do Broker (/validar)" para testar.</pre>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1075,6 +1122,10 @@ def render_sigaa_admin_html() -> str:
           <div class="k">Cargo:</div><div id="sb-cargo">—</div>
           <div class="k">Curso/Setor:</div><div id="sb-curso">—</div>
           <div class="k">Status:</div><div id="sb-status">—</div>
+          <div class="k">CPF (Sim.):</div><div id="sb-cpf">—</div>
+          <div class="k">Nasc. (Sim.):</div><div id="sb-nasc">—</div>
+          <div class="k">Tel. (Sim.):</div><div id="sb-tel">—</div>
+          <div class="k">End. (Sim.):</div><div id="sb-end">—</div>
           <div class="k">E-Mail:</div><div id="sb-email" style="word-break:break-all">—</div>
           <div class="k">Entrada:</div><div id="sb-entrada">—</div>
         </div>
@@ -1129,8 +1180,25 @@ function renderSidebar() {{
   $('#sb-status').innerHTML = `<span class="pill-st ${{esc(a.status)}}">${{esc(a.status).toUpperCase()}}</span>`;
   $('#sb-email').textContent = a.email || '—';
   $('#sb-entrada').textContent = a.entrada || '2023.2';
+  $('#sb-cpf').textContent = a.cpf || '—';
+  $('#sb-nasc').textContent = a.data_nascimento || '—';
+  $('#sb-tel').textContent = a.telefone || '—';
+  $('#sb-end').textContent = a.endereco || '—';
   $('#sb-photo').innerHTML = a.foto_url_absoluta ? `<img src="${{esc(a.foto_url_absoluta)}}" alt="Foto">` : 'Sem foto';
   $('#sb-backlog-link').href = `/backlog?ra=${{encodeURIComponent(a.token)}}`;
+  const lgpdLegacy = {{
+    ra_matricula: a.token,
+    nome_completo: a.nome,
+    cpf: a.cpf,
+    data_nascimento: a.data_nascimento,
+    telefone: a.telefone,
+    endereco: a.endereco,
+    email: a.email,
+    cargo: a.cargo,
+    status_academico: a.status
+  }};
+  const lgpdPre = $('#lgpd-legacy-json');
+  if (lgpdPre) lgpdPre.textContent = JSON.stringify(lgpdLegacy, null, 2);
 }}
 
 function renderTabela() {{
@@ -1146,6 +1214,7 @@ function renderTabela() {{
     <tr class="${{a.token === selectedRa ? 'selected' : ''}}" onclick="selecionar('${{esc(a.token)}}')">
       <td><strong>${{esc(a.nome)}}</strong><br><span style="color:#556">${{esc(a.curso)}}</span></td>
       <td><code>${{esc(a.token)}}</code></td>
+      <td><code>${{esc(a.cpf || '—')}}</code><br><span style="color:#556;font-size:10px">${{esc(a.data_nascimento || '—')}}</span></td>
       <td onclick="event.stopPropagation()">
         <select class="s-in sel-cargo" data-ra="${{esc(a.token)}}" ${{!perm.canRole ? 'disabled' : ''}} style="padding:3px 5px;font-size:10.5px">
           ${{cargosList.map(c => `<option value="${{esc(c)}}"${{a.cargo === c ? ' selected' : ''}}>${{esc(c)}}</option>`).join('')}}
@@ -1183,6 +1252,10 @@ function carregarParaEdicao() {{
   $('#new-curso').value = a.curso;
   $('#new-turma').value = a.turma;
   $('#new-entrada').value = a.entrada || '2023.2';
+  $('#new-cpf').value = a.cpf || '';
+  $('#new-nasc').value = a.data_nascimento || '';
+  $('#new-tel').value = a.telefone || '';
+  $('#new-end').value = a.endereco || '';
   $('#new-status').value = a.status;
   alertSigaa(`Dados de ${{a.nome}} carregados para edição.`);
 }}
@@ -1255,6 +1328,38 @@ async function resetarBanco() {{
   await carregarPainel();
 }}
 
+function ativarModoMaster() {{
+  activeRole = 'master';
+  $('#sim-role').value = 'master';
+  selectedRa = 'MASTER-001';
+  aplicarPerfilOperador();
+  renderSidebar();
+  renderTabela();
+  alertSigaa('Modo Usuário Master ativado! Perfil MASTER-001 selecionado com acesso irrestrito.');
+}}
+
+async function testarConsultaBroker() {{
+  const a = alunos.find(x => x.token === selectedRa) || alunos[0];
+  const out = $('#lgpd-broker-json');
+  if (!a) return;
+  const credencial = a.codigo_hce || a.uid_carteirinha || a.token;
+  const url = `/validar?id=${{encodeURIComponent(credencial)}}&recurso=catraca_principal`;
+  out.textContent = 'Consultando ' + url + '...';
+  try {{
+    const r = await fetch(url);
+    const d = await r.json();
+    out.textContent = `GET ${{url}}\\n\\n` + JSON.stringify(d, null, 2) +
+      '\\n\\n✅ Note: CPF, nome, nascimento, endereço, telefone e RA NÃO saíram do sistema legado.';
+  }} catch (err) {{
+    out.textContent = 'Erro ao consultar /validar: ' + err.message;
+  }}
+}}
+
+const urlRole = new URLSearchParams(location.search).get('role');
+if (urlRole && ROLES[urlRole]) {{
+  activeRole = urlRole;
+  $('#sim-role').value = urlRole;
+}}
 aplicarPerfilOperador();
 carregarPainel();
 </script>
