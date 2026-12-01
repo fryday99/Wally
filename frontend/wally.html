@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0A1827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Wally – Carteira Digital</title>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -121,8 +125,42 @@ select{
 .list em{margin-left:auto;font-style:normal;font-weight:700;color:var(--ok);font-size:13.5px;text-align:right}
 .list em.err{color:var(--err)}
 
-#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--nv);color:#fff;padding:12px 18px;border-radius:99px;font-weight:600;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20;max-width:90vw;text-align:center;box-shadow:0 12px 26px -10px rgba(0,0,0,.5)}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--nv);color:#fff;padding:12px 18px;border-radius:99px;font-weight:600;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:40;max-width:90vw;text-align:center;box-shadow:0 12px 26px -10px rgba(0,0,0,.5)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* Google Wallet Focus Zoom */
+.focus-overlay{
+  position:fixed;inset:0;z-index:30;
+  background:rgba(7,15,26,.86);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  padding:20px 16px calc(24px + env(safe-area-inset-bottom,0px));
+  opacity:0;pointer-events:none;transition:opacity .28s ease;
+}
+.focus-overlay.open{opacity:1;pointer-events:auto}
+.focus-wave{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 16px;border-radius:99px;
+  background:rgba(255,255,255,.1);color:#EAF3FA;
+  border:1px solid rgba(255,255,255,.18);font-size:13.5px;font-weight:600;
+}
+.focus-wave.ok{background:rgba(34,197,94,.22);border-color:rgba(34,197,94,.6);color:#BBF7D0}
+.focus-wave.deny{background:rgba(239,68,68,.22);border-color:rgba(239,68,68,.6);color:#FECACA}
+.pulse-dot{
+  width:10px;height:10px;border-radius:50%;background:#38BDF8;
+  box-shadow:0 0 0 0 rgba(56,189,248,.7);animation:nfcPulse 1.4s infinite;
+}
+.focus-wave.ok .pulse-dot{background:#22C55E;animation:none}
+.focus-wave.deny .pulse-dot{background:#EF4444;animation:none}
+@keyframes nfcPulse{0%{box-shadow:0 0 0 0 rgba(56,189,248,.75)}70%{box-shadow:0 0 0 12px rgba(56,189,248,0)}100%{box-shadow:0 0 0 0 rgba(56,189,248,0)}}
+.focus-card-wrap{perspective:1200px;transform:scale(.9);transition:transform .34s cubic-bezier(.2,.9,.25,1.08)}
+.focus-overlay.open .focus-card-wrap{transform:scale(1.06)}
+.focus-bar{display:flex;gap:10px;align-items:center}
+.focus-btn{
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.12);color:#fff;
+  border-radius:99px;padding:10px 18px;font:600 14px Outfit,system-ui,sans-serif;cursor:pointer;
+}
+.tap-hint{text-align:center;font-size:13px;color:var(--mu);margin:8px 0 0;font-weight:600}
 </style>
 </head>
 <body>
@@ -141,24 +179,20 @@ select{
   <!-- CARTÃO ATIVO -->
   <section class="stage" id="card-stage" style="display:none">
     <div class="deck" id="deck">
-      <div class="card3d" id="tilt" role="button" tabindex="0" aria-label="Virar carteirinha">
+      <div class="card3d" id="tilt" role="button" tabindex="0" aria-label="Tocar para aproximar da catraca">
         <div class="inner" id="inner"></div>
         <i class="ping" id="ping"></i>
       </div>
     </div>
+    <p class="tap-hint">👆 Toque na carteirinha para ampliar e iniciar a aproximação</p>
 
     <div class="actions">
-      <button type="button" class="btn ok" id="ok">📲 Passar na Catraca</button>
       <div class="action-row">
         <select id="recurso" aria-label="Local de acesso">
           <option value="catraca_principal">Catraca principal</option>
           <option value="biblioteca">Biblioteca</option>
           <option value="refeitorio">Refeitório</option>
         </select>
-        <button type="button" class="btn" id="flip">🔄 Virar cartão</button>
-      </div>
-      <div class="action-row">
-        <button type="button" class="btn ghost" id="nfc">📡 Emular / NFC</button>
         <button type="button" class="btn danger" id="btn-sair">🚪 Sair</button>
       </div>
     </div>
@@ -180,6 +214,24 @@ select{
     <div class="pt"><h3>Benefícios</h3><small>Vínculo ativo</small></div>
     <ul class="list" id="beneficios"></ul>
   </section>
+</div>
+
+<!-- MODO FOCO ESTILO GOOGLE WALLET -->
+<div class="focus-overlay" id="focus-overlay" aria-hidden="true">
+  <div class="focus-wave" id="focus-wave">
+    <span class="pulse-dot"></span>
+    <span id="focus-status">Aproxime da leitora...</span>
+  </div>
+  <div class="focus-card-wrap">
+    <div class="card3d" id="focus-tilt" role="button" tabindex="0" aria-label="Virar carteirinha em foco">
+      <div class="inner" id="focus-inner"></div>
+      <i class="ping" id="focus-ping"></i>
+    </div>
+  </div>
+  <div class="focus-bar">
+    <button type="button" class="focus-btn" id="focus-flip">🔄 Virar cartão</button>
+    <button type="button" class="focus-btn" id="focus-close">✕ Fechar</button>
+  </div>
 </div>
 
 <div id="toast" role="status"></div>
@@ -387,25 +439,50 @@ $('#pills').onclick = e => {
   if (b) { curIdx = +b.dataset.i; showScanner = false; render(true); }
 };
 
-const flip = () => $('#inner').classList.toggle('f');
-$('#flip').onclick = flip;
-$('#tilt').onclick = flip;
+const focusFlip = () => $('#focus-inner').classList.toggle('f');
+$('#focus-flip').onclick = e => { e.stopPropagation(); focusFlip(); };
+$('#focus-tilt').onclick = e => { e.stopPropagation(); focusFlip(); };
 
-$('#btn-sair').onclick = () => {
-  walletCards.splice(curIdx, 1);
-  curIdx = 0;
-  $('#inner').classList.remove('f');
-  saveWallet();
-  render(false);
-  toast('Carteirinha removida da Wallet');
-};
+function fecharFoco() {
+  const ov = $('#focus-overlay');
+  ov.classList.remove('open');
+  ov.setAttribute('aria-hidden', 'true');
+  $('#focus-inner').classList.remove('f');
+}
 
-$('#ok').onclick = async () => {
+$('#focus-close').onclick = fecharFoco;
+$('#focus-overlay').onclick = e => { if (e.target === $('#focus-overlay')) fecharFoco(); };
+
+async function abrirFocoEAproximar() {
   const c = walletCards[curIdx];
   if (!c) return;
+  const fi = $('#focus-inner');
+  fi.dataset.t = c.nivel || 'graduacao';
+  fi.innerHTML = faces(c);
+  fi.classList.remove('f');
+
+  const wave = $('#focus-wave');
+  const statusEl = $('#focus-status');
+  const ping = $('#focus-ping');
+  wave.className = 'focus-wave';
+  statusEl.textContent = 'Aproximação ativa · encoste na catraca...';
+
+  const ov = $('#focus-overlay');
+  ov.classList.add('open');
+  ov.setAttribute('aria-hidden', 'false');
+
   const token = c.codigo_hce || c.uid_fisico;
   const recurso = $('#recurso').value;
-  const p = $('#ping');
+
+  // Emite sinal NFC automaticamente (quando suportado pelo navegador Android)
+  if ('NDEFReader' in window) {
+    try {
+      const w = new NDEFReader();
+      w.write({ records: [{ recordType: 'text', data: JSON.stringify({ token, aid: 'F0010203040506' }) }] }).catch(() => {});
+    } catch (_) {}
+  }
+
+  // Envia automaticamente o passe ao Broker ao abrir o foco (sem clique extra)
   try {
     const r = await fetch(`${BROKER_URL}/acesso`, {
       method: 'POST',
@@ -413,32 +490,33 @@ $('#ok').onclick = async () => {
       body: JSON.stringify({ token, recurso })
     });
     const d = await r.json();
-    p.classList.remove('go', 'deny'); void p.offsetWidth;
-    if (!d.autorizado) p.classList.add('deny');
-    p.classList.add('go');
-    toast(d.autorizado ? '✅ Acesso liberado!' : '⛔ Acesso negado');
-  } catch (_) {
-    toast('Catraca indisponível no momento');
-  }
-};
-
-$('#nfc').onclick = async () => {
-  const c = walletCards[curIdx];
-  if (!c) return;
-  const payload = JSON.stringify({ token: c.codigo_hce || c.uid_fisico, aid: 'F0010203040506' });
-  const btn = $('#nfc'), old = btn.textContent;
-  btn.disabled = true; btn.textContent = 'Aproxime...';
-  try {
-    if ('NDEFReader' in window) {
-      const w = new NDEFReader();
-      await w.write({ records: [{ recordType: 'text', data: payload }] });
-      toast('Carteirinha pronta via NFC!');
+    ping.classList.remove('go', 'deny'); void ping.offsetWidth;
+    if (d.autorizado) {
+      wave.className = 'focus-wave ok';
+      statusEl.textContent = '✅ Sinal emitido · Acesso liberado!';
+      ping.classList.add('go');
     } else {
-      await new Promise(r => setTimeout(r, 600));
-      toast('Emulação NFC/HCE pronta no dispositivo');
+      wave.className = 'focus-wave deny';
+      statusEl.textContent = '⛔ Acesso negado pela instituição';
+      ping.classList.add('deny', 'go');
     }
-  } catch (e) { toast('Não foi possível gravar na tag NFC'); }
-  finally { btn.disabled = false; btn.textContent = old; }
+  } catch (_) {
+    wave.className = 'focus-wave deny';
+    statusEl.textContent = 'Catraca indisponível no momento';
+  }
+}
+
+$('#tilt').onclick = abrirFocoEAproximar;
+$('#tilt').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirFocoEAproximar(); } };
+
+$('#btn-sair').onclick = () => {
+  fecharFoco();
+  walletCards.splice(curIdx, 1);
+  curIdx = 0;
+  $('#inner').classList.remove('f');
+  saveWallet();
+  render(false);
+  toast('Carteirinha removida da Wallet');
 };
 
 async function checkBroker() {
@@ -482,6 +560,10 @@ if (uidParam) {
   const maybeUid = parts[8] || parts[5];
   history.replaceState({}, '', 'wally.html');
   if (maybeUid) lerEAssociarDoBanco(maybeUid);
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
 render(false);
