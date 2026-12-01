@@ -1,35 +1,30 @@
-# Wally — Integração Completa (UniGestão + Broker + Wallet)
+# Wally — Carteirinha Universitária + Legado (UID ↔ RA) + Broker LGPD
 
-## Estrutura de Pastas
-- `legacy_system/`
-  - `banco_dados_carteirinha.xlsx`: Planilha com os 6 integrantes do grupo.
-  - `seed_db.py`: Lê `banco_dados_carteirinha.xlsx` e cria `instituicao.db` usando o **RA como token**.
-  - `main.py`: API do sistema legado (`GET /validar` sem dados pessoais + rotas `/interno/*` para o UniGestão).
-- `broker/`
-  - `main.py`: Intermediador (`POST /acesso`, `POST /wallet/provisionar`, `GET /logs`) sem custódia de PII.
-- `frontend/`
-  - `unigestao.html`: Portal do discente com seleção dos 6 alunos, botão **Adicionar à Wallet** integrado e tabela **Últimos acessos** consumindo `GET /logs` em tempo real.
-  - `wally.html`: Carteirinha digital com clonagem de carteirinha física (NFC real, simulação por RA/UID ou importação direta via `?import=` do UniGestão) e validação real via `POST /acesso`.
-  - `demo_broker.html`: Tela de comparação lado a lado (Banco da Instituição vs. Payload recebido pelo Broker).
+Estrutura pronta para os **3 serviços do Render** em `fryday99/Wally`:
+1. **`legacy_system/`** → `https://legacy-system-cyc5.onrender.com`
+2. **`broker/`** → `https://wally-5yxw.onrender.com`
+3. **`frontend/`** → Static Site **Wally**
 
-## Como rodar (3 terminais)
+## O que foi incorporado
 
-```bash
-# Terminal 1 — Banco e Sistema Legado (porta 8001)
-cd legacy_system
-python3 seed_db.py
-uvicorn main:app --port 8001
+- **Sistema Legado (`legacy_system/main.py` e `seed_db.py`)**:
+  - Banco SQLite (`instituicao.db`) com migração automática na inicialização (adiciona `codigo_hce`, `titulo`, `nivel`, `validade`, `foto_url` e tabela `cartoes_invalidos` caso o `.db` antigo já exista).
+  - `GET /validar`: valida **somente por `uid_carteirinha` ou `codigo_hce`**. Se enviarem o RA diretamente, nega com `ra_nao_aceito_use_uid`.
+  - `POST /vincular`: compatível com o App Android (`carterinha_123_(1).apk`) e `wally.html`.
+  - `GET /admin`, `POST /admin/adicionar`, `POST /admin/remover/{uid}` e `/api/admin/*`: painel completo com **Cartões Inválidos Recentes**, upload de foto (`/fotos/...`) e **Associação de UID a aluno existente por RA**.
+- **Broker (`broker/main.py`)**:
+  - Aponta para `https://legacy-system-cyc5.onrender.com` (com `timeout=12` para suportar cold start do plano gratuito do Render).
+  - Valida `/acesso` e `/wallet/provisionar` usando `uid_carteirinha` ou `codigo_hce`, sem nunca guardar RA ou dados pessoais.
+- **Frontend (`frontend/`)**:
+  - `wally.html`: vinculação por UID/NFC (`/vincular`), foto do aluno, token HCE (`AID F0010203040506`), botão **Sair**, status no legado e validação na catraca usando UID/HCE.
+  - `admin.html`: painel administrativo integrado ao legado para associar UID ↔ RA, ver cartões inválidos recentes e cadastrar usuários com foto.
+  - `unigestao.html` e `demo_broker.html`: atualizados para usar UID/HCE em vez de RA na catraca e testar o bloqueio de RA direto.
 
-# Terminal 2 — Broker Wally (porta 8000)
-cd broker
-uvicorn main:app --port 8000
+## Como atualizar no Render
 
-# Terminal 3 — Front-ends (porta 8080)
-cd frontend
-python3 -m http.server 8080
-```
-
-Acesse:
-- Portal UniGestão: `http://localhost:8080/unigestao.html`
-- Carteirinha Wally: `http://localhost:8080/wally.html`
-- Comparativo Zero-PII: `http://localhost:8080/demo_broker.html`
+1. Copie os arquivos desta pasta `Wally/` para a sua cópia local do repositório `https://github.com/fryday99/Wally` (substituindo `legacy_system/`, `broker/`, `frontend/` e `requirements.txt`).
+2. *(Opcional)* Se quiser recriar o `legacy_system/instituicao.db` do zero com os UIDs `EE7FC0F7` e `536BCD0D`, apague o `legacy_system/instituicao.db` antigo ou rode `python legacy_system/seed_db.py` antes do commit (mesmo sem apagar, o `legacy_system/main.py` migra o `.db` antigo automaticamente ao subir).
+3. Faça commit e `git push origin main`.
+4. Os 3 serviços no Render (`legacy_system`, `broker`, `Wally`) farão deploy automático!
+5. No **App Android (`carterinha_123_(1).apk`)**, coloque no campo *Link do servidor*:
+   `https://legacy-system-cyc5.onrender.com`

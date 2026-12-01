@@ -1,13 +1,17 @@
 """
 Cria o banco de dados SQLite da "instituição" (instituicao.db) a partir da planilha
-banco_dados_carteirinha.xlsx (aba 'Discentes'), usando o RA como token principal.
+banco_dados_carteirinha.xlsx (aba 'Discentes'), mantendo o RA (`token`) como chave
+institucional no legado e associando `uid_carteirinha` + `codigo_hce` para uso na
+catraca e na carteirinha digital.
 
 Rode uma vez (ou sempre que editar a planilha):
     python3 seed_db.py
 """
 
 import os
+import re
 import sqlite3
+from datetime import datetime
 import openpyxl
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -18,13 +22,18 @@ XLSX_CANDIDATES = [
 ]
 
 FALLBACK_ALUNOS = [
-    ("11202320826", "ALISON VIANA DIAS", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0001"),
+    ("11202320826", "ALISON VIANA DIAS", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "EE7FC0F7"),
     ("11202421752", "CAIO CAMARGO VENANCIO", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0002"),
     ("11202421578", "CLARA DIAS FERRO", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0003"),
     ("11202320258", "GABRIEL GOMES SANTOS", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0004"),
-    ("11202532639", "HAYDAR HUSSEIN MOHSEN", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0005"),
+    ("11202532639", "HAYDAR HUSSEIN MOHSEN", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "536BCD0D"),
     ("11202021735", "MURILO POCARLI DE CARVALHO", "CIÊNCIA E TECNOLOGIA/PROGRAD", "TDB2ESMA002-23SA", "ATIVO", "UID-0006"),
 ]
+
+
+def gerar_codigo_hce(uid: str) -> str:
+    limpo = re.sub(r"[^A-Z0-9]", "_", (uid or "").strip().upper())
+    return f"TOKEN_{limpo}" if limpo else ""
 
 
 def carregar_da_planilha():
@@ -45,7 +54,7 @@ def carregar_da_planilha():
         curso = str(row[2]).strip()
         turma = str(row[3]).strip() if row[3] else "TDB2ESMA002-23SA"
         status = str(row[4]).strip().upper()
-        uid = str(row[5]).strip() if row[5] else f"UID-{i:04d}"
+        uid = str(row[5]).strip().upper() if row[5] else f"UID-{i:04d}"
         registros.append((ra, nome, curso, turma, status, uid))
 
     print(f"Lidos {len(registros)} registros reais de: {xlsx_path}")
@@ -62,14 +71,29 @@ def criar_banco():
     cur.execute("""
         CREATE TABLE alunos (
             token TEXT PRIMARY KEY,
-            uid_carteirinha TEXT UNIQUE NOT NULL,
+            uid_carteirinha TEXT UNIQUE,
+            codigo_hce TEXT UNIQUE,
             nome TEXT NOT NULL,
             cpf TEXT NOT NULL,
             email TEXT NOT NULL,
             turma TEXT NOT NULL,
             curso TEXT NOT NULL,
             status TEXT NOT NULL,
-            recursos_autorizados TEXT NOT NULL
+            recursos_autorizados TEXT NOT NULL,
+            titulo TEXT NOT NULL DEFAULT 'ESTUDANTE',
+            nivel TEXT NOT NULL DEFAULT 'graduacao',
+            validade TEXT NOT NULL DEFAULT '2027-03-31',
+            foto_url TEXT NOT NULL DEFAULT ''
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE cartoes_invalidos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uid TEXT UNIQUE NOT NULL,
+            origem TEXT NOT NULL DEFAULT 'App Android',
+            tentativas INTEGER NOT NULL DEFAULT 1,
+            ultimo_registro TEXT NOT NULL
         )
     """)
 
@@ -81,13 +105,12 @@ def criar_banco():
         ultimo_nome = nome.split()[-1].lower()
         cpf_ficticio = f"{100 + idx:03d}.{200 + idx:03d}.{300 + idx:03d}-{10 + idx:02d}"
         email_ficticio = f"{primeiro_nome}.{ultimo_nome}@aluno.ufabc.edu.br"
-
-        # Regra da planilha: apenas Status == ATIVO libera acesso
         recursos = "catraca_principal,biblioteca,refeitorio" if status == "ATIVO" else ""
 
         alunos_db.append((
             ra,
             uid,
+            gerar_codigo_hce(uid),
             nome,
             cpf_ficticio,
             email_ficticio,
@@ -95,15 +118,43 @@ def criar_banco():
             curso,
             status.lower(),
             recursos,
+            "ESTUDANTE",
+            "graduacao",
+            "2027-03-31",
+            "",
         ))
 
+    # Registro extra sem UID associado para testar associação de UID -> RA no painel
+    alunos_db.append((
+        "11202488888",
+        None,
+        None,
+        "JULIANA FERREIRA LIMA",
+        "109.209.309-19",
+        "juliana.lima@aluno.ufabc.edu.br",
+        "TDB2ESMA002-23SA",
+        "Engenharia de Gestão",
+        "trancado",
+        "",
+        "ESTUDANTE",
+        "graduacao",
+        "2027-03-31",
+        "",
+    ))
+
     cur.executemany(
-        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         alunos_db,
     )
+
+    cur.execute(
+        "INSERT INTO cartoes_invalidos (uid, origem, tentativas, ultimo_registro) VALUES (?, ?, ?, ?)",
+        ("9B8929F0", "App Android", 1, datetime.now().isoformat(timespec="seconds")),
+    )
+
     conn.commit()
     conn.close()
-    print(f"Banco SQLite criado em {DB_PATH} com {len(alunos_db)} alunos (RA como token).")
+    print(f"Banco SQLite criado em {DB_PATH} com {len(alunos_db)} alunos.")
 
 
 if __name__ == "__main__":

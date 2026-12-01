@@ -1,12 +1,51 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-<head><meta charset="UTF-8"><title>Wally - Acesso</title></head>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wally — Ecossistema de Carteirinha Digital</title>
+<style>
+  :root{--bg:#F2F8FD;--sf:#fff;--tx:#14304F;--mu:#587289;--ln:#D9E6F1;--bl:#2B95D3}
+  @media(prefers-color-scheme:dark){:root{--bg:#0A1827;--sf:#10263B;--tx:#EAF3FA;--mu:#8FA8BF;--ln:#1F3B56}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:400 16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:32px 18px}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{margin:0 0 6px;font-size:clamp(26px,4vw,34px)}
+  p{margin:0 0 24px;color:var(--mu)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  a.card{display:block;text-decoration:none;color:inherit;background:var(--sf);border:1px solid var(--ln);border-radius:18px;padding:20px;transition:.15s}
+  a.card:hover{transform:translateY(-2px);border-color:var(--bl)}
+  .card b{display:block;font-size:18px;margin-bottom:6px}
+  .card span{font-size:14px;color:var(--mu)}
+  .foot{margin-top:26px;font-size:13px;color:var(--mu)}
+  code{background:var(--sf);border:1px solid var(--ln);padding:2px 6px;border-radius:6px;font-size:12.5px}
+</style>
+</head>
 <body>
-  <h2>Telas do Projeto Wally</h2>
-  <ul>
-    <li><a href="unigestao.html">UniGestão (Sistema da Faculdade)</a></li>
-    <li><a href="wally.html">Wally (Carteirinha do Aluno)</a></li>
-    <li><a href="demo_broker.html">Demo Broker (Simulador / Catraca)</a></li>
-  </ul>
+<div class="wrap">
+  <h1>🪪 Projeto Wally</h1>
+  <p>Carteira universitária digital com vinculação por UID físico / NFC, HCE e validação via Broker sem expor RA ou dados pessoais.</p>
+  <div class="grid">
+    <a class="card" href="wally.html">
+      <b>📱 Wally (Carteirinha Digital)</b>
+      <span>Vincule por UID físico/NFC (<code>/vincular</code>), emule token HCE, consulte status no legado e passe na catraca via Broker.</span>
+    </a>
+    <a class="card" href="admin.html">
+      <b>🛠️ Admin &amp; Legado (UID ↔ RA)</b>
+      <span>Associe UIDs físicos a alunos por RA, veja cartões inválidos recentes e cadastre novos usuários com foto.</span>
+    </a>
+    <a class="card" href="unigestao.html">
+      <b>🎓 UniGestão (Portal da Faculdade)</b>
+      <span>Gerencie status acadêmico no sistema legado, emita passes para a Wallet e acompanhe logs do Broker.</span>
+    </a>
+    <a class="card" href="demo_broker.html">
+      <b>🔐 Demo Broker (Catraca &amp; LGPD)</b>
+      <span>Simule a leitura de UID/HCE na catraca, teste a recusa de RA direto e compare o banco legado vs. payload do Broker.</span>
+    </a>
+  </div>
+  <div class="foot">
+    Painel Admin direto no backend legado: <a href="https://legacy-system-cyc5.onrender.com/admin" target="_blank" rel="noopener">legacy-system-cyc5.onrender.com/admin</a>
+  </div>
+</div>
 </body>
 </html>
