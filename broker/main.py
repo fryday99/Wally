@@ -2,13 +2,18 @@
 BROKER WALLY — intermediador de controle de acesso sem custódia de dados pessoais.
 Serviço no Render: https://wally-5yxw.onrender.com
 
-  1. POST /acesso             -> Chamado pelo Wally / leitor na catraca.
+  1. POST /acesso             -> Chamado pela Wallet / simulador de catraca.
                                  Envia apenas o UID físico ou código HCE (nunca RA)
-                                 para GET /validar no sistema legado e grava só
+                                 para GET /validar no sistema institucional e grava só
                                  {timestamp, token, recurso, autorizado, motivo}.
-  2. POST /wallet/provisionar -> Chamado pelo UniGestão ao clicar em "Adicionar à Wallet"
-                                 (ou ao vincular/clonar carteirinha física) para validar UID/HCE.
-  3. GET /logs                -> Consumido pelo painel UniGestão, Wally e Demo Broker.
+  2. POST /validar            -> Rota compatível com o ESP32 (codigo_esp32.txt) e APK.
+                                 Recebe {"uid": "..."} ou {"codigo_hce": "..."}, valida
+                                 no sistema institucional sem custodiar dados pessoais
+                                 e responde HTTP 200 {"autorizado": true} ou HTTP 403.
+  3. POST /vincular           -> Proxy opcional para o App Android / Wallet associar
+                                 a carteirinha física no banco de dados.
+  4. POST /wallet/provisionar -> Valida UID/HCE antes de emitir o passe na Wallet.
+  5. GET /logs                -> Histórico de acessos (sem dados pessoais).
 """
 
 import os
@@ -18,6 +23,7 @@ from typing import Optional
 import requests
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 app = FastAPI(title="Broker Wally (Intermediador de Acesso)")
@@ -42,12 +48,26 @@ class PedidoAcesso(BaseModel):
     recurso: str = "catraca_principal"
 
 
+class PedidoValidarCatraca(BaseModel):
+    uid: Optional[str] = None
+    codigo_hce: Optional[str] = None
+    token: Optional[str] = None
+    recurso: str = "catraca_principal"
+
+
+class PedidoVincular(BaseModel):
+    uid_fisico: Optional[str] = None
+    uid: Optional[str] = None
+    ra: Optional[str] = None
+    matricula: Optional[str] = None
+
+
 class PedidoProvisionamento(BaseModel):
     token: str    # UID da carteirinha ou código HCE (nunca RA)
-    origem: str = "portal_unigestao"  # "portal_unigestao" | "copia_carteirinha_fisica" | "app_android"
+    origem: str = "portal_unigestao"
 
 
-def consultar_legado(token: str, recurso: str) -> tuple[bool, str, list[str]]:
+def consultar_instituicao(token: str, recurso: str) -> tuple[bool, str, list[str]]:
     try:
         resposta = requests.get(
             f"{LEGACY_SYSTEM_URL}/validar",
@@ -68,7 +88,7 @@ def consultar_legado(token: str, recurso: str) -> tuple[bool, str, list[str]]:
 @app.post("/acesso")
 def solicitar_acesso(pedido: PedidoAcesso):
     token_limpo = pedido.token.strip().upper()
-    autorizado, motivo, campos = consultar_legado(token_limpo, pedido.recurso)
+    autorizado, motivo, campos = consultar_instituicao(token_limpo, pedido.recurso)
 
     registro = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
@@ -82,14 +102,56 @@ def solicitar_acesso(pedido: PedidoAcesso):
     return registro
 
 
+@app.post("/validar")
+def validar_catraca_esp32(pedido: PedidoValidarCatraca):
+    """Compatível com ESP32 (codigo_esp32.txt): HTTP 200 + {"autorizado":true}."""
+    codigo = (pedido.uid or pedido.codigo_hce or pedido.token or "").strip().upper()
+    if not codigo:
+        return JSONResponse(status_code=400, content={"autorizado": False, "erro": "Código vazio"})
+
+    autorizado, motivo, campos = consultar_instituicao(codigo, pedido.recurso)
+    LOGS.append({
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+        "token": codigo,
+        "recurso": f"esp32:{pedido.recurso}",
+        "autorizado": autorizado,
+        "motivo": motivo,
+        "campos_recebidos_da_instituicao": campos,
+    })
+
+    if not autorizado:
+        return JSONResponse(
+            status_code=403,
+            content={"autorizado": False, "erro": "Acesso negado", "status_geral": motivo},
+        )
+    return JSONResponse(
+        status_code=200,
+        content={"autorizado": True, "status_geral": motivo},
+    )
+
+
+@app.post("/vincular")
+def vincular_proxy(pedido: PedidoVincular):
+    """Encaminha a associação de carteirinha física (APK/Wallet) para persistir no banco."""
+    try:
+        r = requests.post(
+            f"{LEGACY_SYSTEM_URL}/vincular",
+            json=pedido.model_dump(exclude_none=True),
+            timeout=12,
+        )
+        return JSONResponse(status_code=r.status_code, content=r.json())
+    except requests.exceptions.RequestException:
+        return JSONResponse(
+            status_code=502,
+            content={"autorizado": False, "erro": "Sistema institucional indisponível"},
+        )
+
+
 @app.post("/wallet/provisionar")
 def provisionar_wallet(pedido: PedidoProvisionamento):
-    """
-    Valida no sistema legado se o UID físico ou código HCE está ativo
-    antes de emitir/clonar o passe na Wallet. Nunca recebe dados pessoais.
-    """
+    """Valida se o UID físico ou código HCE está ativo antes de emitir o passe na Wallet."""
     token_limpo = pedido.token.strip().upper()
-    autorizado, motivo, campos = consultar_legado(token_limpo, "catraca_principal")
+    autorizado, motivo, campos = consultar_instituicao(token_limpo, "catraca_principal")
 
     registro = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
@@ -114,4 +176,4 @@ def listar_logs(token: Optional[str] = Query(None)):
 
 @app.get("/")
 def health():
-    return {"servico": "broker-wally", "status": "online", "legacy_url": LEGACY_SYSTEM_URL}
+    return {"servico": "broker-wally", "status": "online", "instituicao_url": LEGACY_SYSTEM_URL}

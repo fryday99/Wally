@@ -58,7 +58,7 @@
       <select id="token"></select>
 
       <label for="custom-token">Ou digite um UID / HCE / RA manualmente para testar</label>
-      <input id="custom-token" placeholder="Ex: 536BCD0D, 9B8929F0 (inválido) ou RA 11202320826">
+      <input id="custom-token" placeholder="Ex: 536BCD0D, 9B8929F0 (inválido) ou um RA cadastrado">
 
       <label for="recurso">Recurso sendo acessado</label>
       <select id="recurso">
@@ -74,7 +74,8 @@
     </div>
     <p class="note">
       A catraca envia apenas o <code>UID / Código HCE</code> para <code>POST /acesso</code> no Broker.
-      Se alguém tentar enviar o RA diretamente, o sistema legado bloqueia com <code>ra_nao_aceito_use_uid</code>.
+      Se alguém tentar enviar o RA diretamente, o sistema institucional bloqueia com <code>ra_nao_aceito_use_uid</code>.
+      <br>No hardware físico (<code>ESP32 + RC522</code>), aponte <code>SERVER_URL</code> para <code>https://wally-5yxw.onrender.com/validar</code> (via Broker) ou <code>https://legacy-system-cyc5.onrender.com/validar</code>.
     </p>
   </div>
 
@@ -85,7 +86,7 @@
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       <div>
-        <h3 style="font-size:14px;color:var(--red);margin-bottom:10px;">🗄️ Banco da instituição (Legado)</h3>
+        <h3 style="font-size:14px;color:var(--red);margin-bottom:10px;">🗄️ Banco da instituição (Dados Completos)</h3>
         <pre id="compare-full" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;font-size:12px;overflow-x:auto;min-height:220px;color:var(--text);">—</pre>
       </div>
       <div>
@@ -175,7 +176,7 @@ async function dispararAcesso(tokenOverride) {
 
 document.getElementById("btn-approach").onclick = () => dispararAcesso(null);
 document.getElementById("btn-test-ra").onclick = () => {
-  const ra = alunosCache[0]?.token || "11202320826";
+  const ra = alunosCache[0]?.token || "ADMIN-001";
   document.getElementById("custom-token").value = ra;
   dispararAcesso(ra);
 };

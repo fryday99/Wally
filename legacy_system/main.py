@@ -237,8 +237,18 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
         )
     """)
 
-    # Garante existência do Usuário Master na base
-    if not cur.execute("SELECT 1 FROM alunos WHERE token = 'MASTER-001'").fetchone():
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS acessos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo_lido TEXT NOT NULL,
+            nome TEXT NOT NULL,
+            autorizado INTEGER NOT NULL,
+            data_hora TEXT NOT NULL
+        )
+    """)
+
+    # Garante existência do Administrador genérico principal na base
+    if not cur.execute("SELECT 1 FROM alunos WHERE token = 'ADMIN-001'").fetchone():
         cur.execute(
             """
             INSERT OR IGNORE INTO alunos (
@@ -248,12 +258,12 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                "MASTER-001", "UID-MASTER-01", "TOKEN_MASTER_01",
-                "ADMINISTRADOR MASTER (NTI)", "000.000.000-01",
-                "master.nti@ufabc.edu.br", "NTI-ADMIN",
-                "Núcleo de Tecnologia da Informação", "ativo",
-                "catraca_principal,biblioteca,refeitorio", "MASTER ADMIN",
-                "master", "2029-12-31", "", "2020.1", "Usuário Master",
+                "ADMIN-001", "UID-ADMIN-01", "TOKEN_ADMIN_01",
+                "ADMINISTRADOR DO SISTEMA", "000.000.000-01",
+                "admin@ufabc.edu.br", "NTI-ADMIN",
+                "Administração Acadêmica", "ativo",
+                "catraca_principal,biblioteca,refeitorio", "ADMINISTRADOR",
+                "admin", "2029-12-31", "", "2020.1", "Administrador",
             ),
         )
 
@@ -447,6 +457,15 @@ class CargoUpdate(BaseModel):
 class VincularRequest(BaseModel):
     uid_fisico: Optional[str] = None
     uid: Optional[str] = None
+    ra: Optional[str] = None
+    matricula: Optional[str] = None
+
+
+class ValidarCatracaRequest(BaseModel):
+    uid: Optional[str] = None
+    codigo_hce: Optional[str] = None
+    token: Optional[str] = None
+    recurso: str = "catraca_principal"
 
 
 class AssociarUidRequest(BaseModel):
@@ -465,7 +484,16 @@ class ScannerUidRequest(BaseModel):
     origem: str = "Scanner NFC Celular"
 
 
-# --- 1. Rota mínima para o Broker (somente UID / HCE, nunca RA) ---
+def registrar_acesso_catraca(conn: sqlite3.Connection, codigo_lido: str, nome: str, autorizado: bool) -> None:
+    agora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    conn.execute(
+        "INSERT INTO acessos (codigo_lido, nome, autorizado, data_hora) VALUES (?, ?, ?, ?)",
+        (codigo_lido, nome, 1 if autorizado else 0, agora),
+    )
+    conn.commit()
+
+
+# --- 1. Rotas de validação na Catraca (ESP32 / Broker) ---
 
 @app.get("/validar")
 def validar(
@@ -481,40 +509,124 @@ def validar(
                 return {"autorizado": False, "status_geral": "ra_nao_aceito_use_uid"}
 
             registrar_cartao_invalido(conn, token, "Catraca / Broker")
+            registrar_acesso_catraca(conn, token, "Desconhecido", False)
             return {"autorizado": False, "status_geral": "credencial_nao_encontrada"}
 
         recursos = row["recursos_autorizados"].split(",") if row["recursos_autorizados"] else []
         autorizado = (row["status"].lower() == "ativo") and (recurso in recursos)
+        registrar_acesso_catraca(conn, token, row["nome"], autorizado)
         return {"autorizado": autorizado, "status_geral": row["status"]}
     finally:
         conn.close()
 
 
-# --- 2. Rota para a Wallet (apenas lê a carteirinha e associa ao que já está no banco) ---
+@app.post("/validar")
+def validar_post(payload: ValidarCatracaRequest):
+    """Rota POST compatível com ESP32 (codigo_esp32.txt) e servidor_catraca.py."""
+    codigo = normalizar_uid(payload.uid or payload.codigo_hce or payload.token)
+    if not codigo:
+        return JSONResponse(status_code=400, content={"autorizado": False, "erro": "Código vazio"})
+
+    conn = get_conn()
+    try:
+        row = buscar_por_uid_ou_hce(conn, codigo)
+        if row is None:
+            if conn.execute("SELECT 1 FROM alunos WHERE UPPER(token) = ?", (codigo,)).fetchone():
+                registrar_acesso_catraca(conn, codigo, "RA bloqueado", False)
+                return JSONResponse(
+                    status_code=403,
+                    content={"autorizado": False, "erro": "RA não aceito; use UID/HCE", "status_geral": "ra_nao_aceito_use_uid"},
+                )
+            registrar_cartao_invalido(conn, codigo, "ESP32 / Catraca")
+            registrar_acesso_catraca(conn, codigo, "Desconhecido", False)
+            return JSONResponse(status_code=403, content={"autorizado": False, "erro": "Acesso negado"})
+
+        recursos = row["recursos_autorizados"].split(",") if row["recursos_autorizados"] else []
+        autorizado = (row["status"].lower() == "ativo") and (payload.recurso in recursos)
+        registrar_acesso_catraca(conn, codigo, row["nome"], autorizado)
+        if not autorizado:
+            return JSONResponse(status_code=403, content={"autorizado": False, "erro": "Acesso negado", "status_geral": row["status"]})
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "autorizado": True,
+                "nome": row["nome"],
+                "matricula": row["token"],
+                "status_geral": row["status"],
+            },
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/invalidos")
+def listar_invalidos():
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT uid, origem, tentativas, ultimo_registro FROM cartoes_invalidos ORDER BY id DESC").fetchall()
+        return {"total": len(rows), "cartoes_invalidos": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/acessos")
+def listar_acessos_catraca():
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT codigo_lido, nome, autorizado, data_hora FROM acessos ORDER BY id DESC LIMIT 200").fetchall()
+        historico = [{**dict(r), "autorizado": bool(r["autorizado"])} for r in rows]
+        return {"total": len(historico), "historico": historico}
+    finally:
+        conn.close()
+
+
+# --- 2. Rota para APK Android / Wallet (lê o UID e persiste associação no banco) ---
 
 @app.post("/vincular")
 def vincular_carteirinha(payload: VincularRequest, request: Request):
     uid = normalizar_uid(payload.uid_fisico or payload.uid)
+    ra_alvo = (payload.ra or payload.matricula or "").strip()
     if not uid:
-        return {"autorizado": False, "erro": "Aproxime a carteirinha física para ler."}
+        return JSONResponse(status_code=400, content={"autorizado": False, "erro": "UID não informado"})
 
     conn = get_conn()
     try:
+        if ra_alvo:
+            alvo = conn.execute("SELECT * FROM alunos WHERE UPPER(token) = ?", (ra_alvo.upper(),)).fetchone()
+            if alvo is None:
+                return JSONResponse(status_code=404, content={"autorizado": False, "erro": "Matrícula/RA não encontrada no banco."})
+            hce = alvo["codigo_hce"] or gerar_codigo_hce(uid)
+            conn.execute(
+                "UPDATE alunos SET uid_carteirinha = ?, codigo_hce = ?, status = 'ativo', recursos_autorizados = 'catraca_principal,biblioteca,refeitorio' WHERE token = ?",
+                (uid, hce, alvo["token"]),
+            )
+            limpar_cartao_invalido(conn, uid)
+            conn.commit()
+            aluno = buscar_por_uid_ou_hce(conn, uid)
+            return resposta_vincular(aluno, request)
+
         aluno = buscar_por_uid_ou_hce(conn, uid)
         if aluno is None:
-            registrar_cartao_invalido(conn, uid, "Leitura Wallet / App")
-            return {
-                "autorizado": False,
-                "erro": "Carteirinha ainda não cadastrada na base da instituição. Solicite o cadastro no Backlog/Admin.",
-            }
+            registrar_cartao_invalido(conn, uid, "App Android")
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "autorizado": False,
+                    "erro": "Cartão não autorizado. Associe este UID a um usuário no Backlog/Admin.",
+                },
+            )
 
         status = (aluno["status"] or "").lower()
         if status != "ativo":
-            return {
-                "autorizado": False,
-                "erro": f"Vínculo bloqueado no sistema institucional (status: {status.upper()}).",
-                "status": status,
-            }
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "autorizado": False,
+                    "erro": f"Vínculo bloqueado (status: {status.upper()}).",
+                    "status": status,
+                },
+            )
 
         if not aluno["codigo_hce"]:
             hce = gerar_codigo_hce(aluno["uid_carteirinha"] or uid)
@@ -522,6 +634,8 @@ def vincular_carteirinha(payload: VincularRequest, request: Request):
             conn.commit()
             aluno = buscar_por_uid_ou_hce(conn, uid)
 
+        limpar_cartao_invalido(conn, uid)
+        conn.commit()
         return resposta_vincular(aluno, request)
     finally:
         conn.close()
@@ -925,7 +1039,7 @@ def render_sigaa_admin_html() -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UFABC - SIGAA ADMIN - Gestão de Usuários e Cargos</title>
+<title>UFABC - SIGAA ADMIN - Gestão de Usuários</title>
 <style>{SIGAA_CSS}</style>
 </head>
 <body>
@@ -933,24 +1047,15 @@ def render_sigaa_admin_html() -> str:
   <div class="sigaa-topbar">
     <div class="brand"><span class="gold">UFABC - SIGAA ADMIN -</span> Sistema Integrado de Gestão Institucional</div>
     <div class="tools">
-      <label style="display:inline-flex;align-items:center;gap:5px;color:#F5C542;font-weight:bold">
-        Simular Operador:
-        <select id="sim-role" class="s-in" style="padding:2px 6px;font-size:10.5px">
-          <option value="master">👑 Usuário Master (Admin Geral)</option>
-          <option value="secretaria">🏛️ Técnico / Secretaria Acadêmica</option>
-          <option value="docente">📘 Docente (Consulta + Turmas)</option>
-          <option value="discente">🎓 Discente (Somente Leitura)</option>
-        </select>
-      </label>
-      <button type="button" class="btn-sigaa" id="btn-force-master" onclick="ativarModoMaster()" style="padding:2px 8px;font-size:10.5px;background:#F5C542;color:#102247;border-color:#d4a520">👑 Entrar como Master</button>
+      <span>Operador: <strong>Administrador (ADMIN-001)</strong></span>
       <span>| Período: <strong>2026.3</strong></span>
     </div>
   </div>
 
   <div class="sigaa-subbar">
     <div>
-      <div><span class="master-badge" id="op-badge">USUÁRIO MASTER</span><strong id="op-nome">ADMINISTRADOR MASTER (NTI)</strong></div>
-      <div style="font-size:10.5px;color:#334;margin-top:2px" id="op-perm-desc">Acesso irrestrito: usuários, cargos, status, backlog de UID e reset da base.</div>
+      <div><span class="master-badge">ADMINISTRADOR</span><strong>ADMINISTRADOR DO SISTEMA (ADMIN-001)</strong></div>
+      <div style="font-size:10.5px;color:#334;margin-top:2px">Gestão de usuários, dados cadastrais, status de acesso e backlog de cartões NFC/RFID.</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="btn-sigaa light" href="/backlog">📋 Backlog (UID &amp; Acessos)</a>
@@ -960,11 +1065,9 @@ def render_sigaa_admin_html() -> str:
   </div>
 
   <div class="sigaa-modules">
-    <a class="mod-link active" href="/admin">👥 Usuários &amp; Cargos (Admin)</a>
+    <a class="mod-link active" href="/admin">👥 Usuários Cadastrados (Admin)</a>
     <a class="mod-link" href="/backlog">📋 Backlog (Credenciais, Acessos &amp; Cadastro UID)</a>
-    <a class="mod-link" href="#lgpd-demo-box">🔐 Dados Sensíveis vs. Broker (LGPD)</a>
-    <a class="mod-link" href="#cargos-matriz">🛡️ Matriz de Cargos</a>
-    <a class="mod-link" href="#turmas-box">📚 Turmas 2026.3</a>
+    <a class="mod-link" href="{html.escape(WALLET_PUBLIC_URL)}/demo_broker.html" target="_blank">🔐 Simulador Catraca / Broker</a>
   </div>
 
   <div class="sigaa-body">
@@ -974,14 +1077,14 @@ def render_sigaa_admin_html() -> str:
       <div class="kpis">
         <div class="kpi"><b id="k-total">0</b><span>Usuários cadastrados</span></div>
         <div class="kpi"><b id="k-ativos">0</b><span>Vínculos ativos</span></div>
-        <div class="kpi"><b id="k-uid">0</b><span>Com cartão no Backlog</span></div>
+        <div class="kpi"><b id="k-uid">0</b><span>Com cartão associado</span></div>
         <div class="kpi"><b id="k-pend">0</b><span>UIDs pendentes (Scanner)</span></div>
       </div>
 
-      <!-- TABELA DE USUÁRIOS CADASTRADOS + SIMULAÇÃO DE CARGOS -->
+      <!-- TABELA DE USUÁRIOS CADASTRADOS -->
       <div class="sigaa-box" id="usuarios-box">
         <div class="sigaa-box-hd">
-          <span>👥 Usuários Cadastrados no Sistema Legado (<span id="count-alunos">0</span>)</span>
+          <span>👥 Usuários Cadastrados no Banco de Dados (<span id="count-alunos">0</span>)</span>
           <div style="display:flex;gap:6px">
             <button type="button" class="btn-sigaa light" onclick="carregarPainel()">↻ Atualizar</button>
             <button type="button" class="btn-sigaa warn" id="btn-reset-db" onclick="resetarBanco()">⟲ Restaurar Seed</button>
@@ -993,8 +1096,8 @@ def render_sigaa_admin_html() -> str:
               <tr>
                 <th>Usuário</th>
                 <th>Matrícula / ID</th>
-                <th>CPF / Nasc. (Sensível)</th>
-                <th>Cargo Simulado</th>
+                <th>CPF / Nasc. (Simulação)</th>
+                <th>Cargo</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
@@ -1006,7 +1109,7 @@ def render_sigaa_admin_html() -> str:
 
       <!-- CADASTRO / EDIÇÃO DE USUÁRIOS -->
       <div class="sigaa-box" id="cadastro-box">
-        <div class="sigaa-box-hd"><span>➕ Cadastrar / Alterar Usuário no Banco Legado</span></div>
+        <div class="sigaa-box-hd"><span>➕ Cadastrar / Alterar Usuário no Banco de Dados</span></div>
         <div class="sigaa-box-bd">
           <form id="form-add" class="form-grid">
             <label class="fld">Matrícula / ID *<input class="s-in" name="matricula" id="new-ra" required placeholder="Ex: 11202500000"></label>
@@ -1043,65 +1146,6 @@ def render_sigaa_admin_html() -> str:
             </div>
           </form>
         </div>
-      </div>
-
-      <!-- MATRIZ DE CARGOS SIMULADOS -->
-      <div class="sigaa-box" id="cargos-matriz">
-        <div class="sigaa-box-hd"><span>🛡️ Simulação de Cargos e Permissões (RBAC)</span></div>
-        <div class="sigaa-box-bd" style="padding:0;overflow-x:auto">
-          <table class="sigaa-table">
-            <thead>
-              <tr><th>Cargo</th><th>Editar Usuários</th><th>Alterar Cargos</th><th>Excluir / Resetar</th><th>Backlog UID &amp; Logs</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><span class="pill-cargo master">Usuário Master</span></td><td>✅ Sim</td><td>✅ Sim</td><td>✅ Sim</td><td>✅ Sim</td></tr>
-              <tr><td><span class="pill-cargo">Técnico / Secretaria</span></td><td>✅ Sim</td><td>❌ Não</td><td>❌ Não</td><td>✅ Sim</td></tr>
-              <tr><td><span class="pill-cargo">Docente</span></td><td>❌ Não</td><td>❌ Não</td><td>❌ Não</td><td>👁️ Consulta</td></tr>
-              <tr><td><span class="pill-cargo">Discente</span></td><td>❌ Não</td><td>❌ Não</td><td>❌ Não</td><td>❌ Restrito</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- DEMONSTRAÇÃO LGPD: LEGADO SENSÍVEL VS BROKER ESSENCIAL -->
-      <div class="sigaa-box" id="lgpd-demo-box">
-        <div class="sigaa-box-hd">
-          <span>🔐 Demonstração LGPD: Dados Sensíveis no Legado vs. Broker</span>
-          <button type="button" class="btn-sigaa" onclick="testarConsultaBroker()">🧪 Simular Consulta do Broker (/validar)</button>
-        </div>
-        <div class="sigaa-box-bd">
-          <p style="margin:0 0 8px;color:#334">
-            Selecione qualquer usuário na tabela acima para comparar os <strong>dados pessoais sensíveis (simulação)</strong> armazenados apenas no Sistema Legado com a resposta mínima que o <strong>Broker</strong> recebe na catraca.
-          </p>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-            <div style="background:#FFF5F5;border:1px solid #E2A3A3;padding:8px">
-              <div style="font-weight:bold;color:#8B1A1A;margin-bottom:4px">🏛️ Banco Legado (instituicao.db) — Dados Sensíveis</div>
-              <pre id="lgpd-legacy-json" style="margin:0;font-size:10px;white-space:pre-wrap;word-break:break-all;color:#3B0D0D">Selecione um usuário...</pre>
-            </div>
-            <div style="background:#F2FBF4;border:1px solid #8FD19E;padding:8px">
-              <div style="font-weight:bold;color:#145A28;margin-bottom:4px">🛡️ Broker (GET /validar) — Apenas o Essencial</div>
-              <pre id="lgpd-broker-json" style="margin:0;font-size:10px;white-space:pre-wrap;word-break:break-all;color:#0F3D1C">Clique em "Simular Consulta do Broker (/validar)" para testar.</pre>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- TURMAS DO PERÍODO -->
-      <div class="sigaa-box" id="turmas-box">
-        <div class="sigaa-box-hd"><span>TURMAS DO PERÍODO</span><span>2026.3</span></div>
-        <div class="sigaa-box-bd" style="padding:0;overflow-x:auto">
-          <table class="sigaa-table">
-            <thead><tr><th>Componente Curricular</th><th>Local</th><th>Horário</th></tr></thead>
-            <tbody>
-              <tr><td>CUSTOS</td><td>Campus S.B.C. | Bloco ALFA | Sala A1-S205-SB</td><td>4M12 6M1234</td></tr>
-              <tr><td>ENGENHARIA ECONÔMICA</td><td>Campus S.A. | Bloco A | Sala S-311-1</td><td>3M12 5M34</td></tr>
-              <tr><td>FENÔMENOS MECÂNICOS</td><td>Campus S.B.C. | Bloco ALFA | Sala A1-S202-SB</td><td>2M12 2M34 5M12</td></tr>
-              <tr><td>INOVAÇÕES PARA ENGENHARIA</td><td>Campus S.A. | Bloco A | Lab. 504-1</td><td>4M34</td></tr>
-              <tr><td>PRINCÍPIOS DE ADMINISTRAÇÃO</td><td>Campus S.A. | Bloco A | Sala S-206-0</td><td>3M34</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
     </div>
 
     <!-- SIDEBAR SIGAA -->
@@ -1141,32 +1185,14 @@ def render_sigaa_admin_html() -> str:
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({{ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }}[m]));
 
-const ROLES = {{
-  master: {{ badge: 'USUÁRIO MASTER', nome: 'ADMINISTRADOR MASTER (NTI)', desc: 'Acesso irrestrito: usuários, cargos, status, backlog de UID e reset da base.', canEdit: true, canRole: true, canDelete: true }},
-  secretaria: {{ badge: 'SECRETARIA', nome: 'MARCOS PEREIRA LIMA (Técnico Adm.)', desc: 'Pode cadastrar/editar usuários e alterar status. Exclusão e troca de cargos restritas ao Master.', canEdit: true, canRole: false, canDelete: false }},
-  docente: {{ badge: 'DOCENTE', nome: 'PROF. CARLOS EDUARDO MENDES', desc: 'Modo consulta docente: visualiza usuários e turmas.', canEdit: false, canRole: false, canDelete: false }},
-  discente: {{ badge: 'DISCENTE', nome: 'ALISON VIANA DIAS', desc: 'Modo visualização somente leitura.', canEdit: false, canRole: false, canDelete: false }}
-}};
-
 let alunos = [];
 let invalidos = [];
 let selectedRa = null;
-let activeRole = 'master';
 
 function alertSigaa(msg) {{
   const e = $('#sigaa-alert');
   e.textContent = msg;
   e.classList.add('show');
-}}
-
-function aplicarPerfilOperador() {{
-  const r = ROLES[activeRole] || ROLES.master;
-  $('#op-badge').textContent = r.badge;
-  $('#op-nome').textContent = r.nome;
-  $('#op-perm-desc').textContent = r.desc;
-  $('#btn-save-user').disabled = !r.canEdit;
-  $('#btn-reset-db').disabled = !r.canDelete;
-  renderTabela();
 }}
 
 function renderSidebar() {{
@@ -1175,53 +1201,39 @@ function renderSidebar() {{
   selectedRa = a.token;
   $('#sb-nome').textContent = a.nome;
   $('#sb-ra').textContent = a.token;
-  $('#sb-cargo').innerHTML = `<span class="pill-cargo ${{a.nivel === 'master' ? 'master' : ''}}">${{esc(a.cargo)}}</span>`;
+  $('#sb-cargo').innerHTML = `<span class="pill-cargo ${{a.nivel === 'admin' ? 'master' : ''}}">${{esc(a.cargo)}}</span>`;
   $('#sb-curso').textContent = a.curso;
   $('#sb-status').innerHTML = `<span class="pill-st ${{esc(a.status)}}">${{esc(a.status).toUpperCase()}}</span>`;
   $('#sb-email').textContent = a.email || '—';
-  $('#sb-entrada').textContent = a.entrada || '2023.2';
+  $('#sb-entrada').textContent = a.entrada || '2024.2';
   $('#sb-cpf').textContent = a.cpf || '—';
   $('#sb-nasc').textContent = a.data_nascimento || '—';
   $('#sb-tel').textContent = a.telefone || '—';
   $('#sb-end').textContent = a.endereco || '—';
   $('#sb-photo').innerHTML = a.foto_url_absoluta ? `<img src="${{esc(a.foto_url_absoluta)}}" alt="Foto">` : 'Sem foto';
   $('#sb-backlog-link').href = `/backlog?ra=${{encodeURIComponent(a.token)}}`;
-  const lgpdLegacy = {{
-    ra_matricula: a.token,
-    nome_completo: a.nome,
-    cpf: a.cpf,
-    data_nascimento: a.data_nascimento,
-    telefone: a.telefone,
-    endereco: a.endereco,
-    email: a.email,
-    cargo: a.cargo,
-    status_academico: a.status
-  }};
-  const lgpdPre = $('#lgpd-legacy-json');
-  if (lgpdPre) lgpdPre.textContent = JSON.stringify(lgpdLegacy, null, 2);
 }}
 
 function renderTabela() {{
-  const perm = ROLES[activeRole] || ROLES.master;
   $('#k-total').textContent = alunos.length;
   $('#k-ativos').textContent = alunos.filter(a => a.status === 'ativo').length;
   $('#k-uid').textContent = alunos.filter(a => Boolean(a.uid_carteirinha)).length;
   $('#k-pend').textContent = invalidos.length;
   $('#count-alunos').textContent = alunos.length;
 
-  const cargosList = ['Estudante', 'Pós-graduação', 'Técnico Administrativo', 'Docente', 'Administrador TI', 'Usuário Master'];
+  const cargosList = ['Estudante', 'Pós-graduação', 'Técnico Administrativo', 'Docente', 'Administrador'];
   $('#alunos-tbody').innerHTML = alunos.map(a => `
     <tr class="${{a.token === selectedRa ? 'selected' : ''}}" onclick="selecionar('${{esc(a.token)}}')">
       <td><strong>${{esc(a.nome)}}</strong><br><span style="color:#556">${{esc(a.curso)}}</span></td>
       <td><code>${{esc(a.token)}}</code></td>
       <td><code>${{esc(a.cpf || '—')}}</code><br><span style="color:#556;font-size:10px">${{esc(a.data_nascimento || '—')}}</span></td>
       <td onclick="event.stopPropagation()">
-        <select class="s-in sel-cargo" data-ra="${{esc(a.token)}}" ${{!perm.canRole ? 'disabled' : ''}} style="padding:3px 5px;font-size:10.5px">
+        <select class="s-in sel-cargo" data-ra="${{esc(a.token)}}" style="padding:3px 5px;font-size:10.5px">
           ${{cargosList.map(c => `<option value="${{esc(c)}}"${{a.cargo === c ? ' selected' : ''}}>${{esc(c)}}</option>`).join('')}}
         </select>
       </td>
       <td onclick="event.stopPropagation()">
-        <select class="s-in sel-status" data-ra="${{esc(a.token)}}" ${{!perm.canEdit ? 'disabled' : ''}} style="padding:3px 5px;font-size:10.5px">
+        <select class="s-in sel-status" data-ra="${{esc(a.token)}}" style="padding:3px 5px;font-size:10.5px">
           <option value="ativo"${{a.status === 'ativo' ? ' selected' : ''}}>ATIVO</option>
           <option value="inadimplente"${{a.status === 'inadimplente' ? ' selected' : ''}}>INADIMPLENTE</option>
           <option value="trancado"${{a.status === 'trancado' ? ' selected' : ''}}>TRANCADO</option>
@@ -1229,8 +1241,8 @@ function renderTabela() {{
       </td>
       <td onclick="event.stopPropagation()">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
-          <button type="button" class="btn-sigaa light" style="padding:3px 6px" onclick="selecionar('${{esc(a.token)}}');carregarParaEdicao()" ${{!perm.canEdit ? 'disabled' : ''}}>Editar</button>
-          <button type="button" class="btn-sigaa warn" style="padding:3px 6px" onclick="excluirUsuario('${{esc(a.token)}}')" ${{!perm.canDelete || a.token === 'MASTER-001' ? 'disabled' : ''}}>Excluir</button>
+          <button type="button" class="btn-sigaa light" style="padding:3px 6px" onclick="selecionar('${{esc(a.token)}}');carregarParaEdicao()">Editar</button>
+          <button type="button" class="btn-sigaa warn" style="padding:3px 6px" onclick="excluirUsuario('${{esc(a.token)}}')" ${{a.token === 'ADMIN-001' ? 'disabled' : ''}}>Excluir</button>
         </div>
       </td>
     </tr>
@@ -1268,11 +1280,6 @@ async function carregarPainel() {{
   renderSidebar();
   renderTabela();
 }}
-
-$('#sim-role').onchange = e => {{
-  activeRole = e.target.value;
-  aplicarPerfilOperador();
-}};
 
 $('#alunos-tbody').onchange = async e => {{
   const sc = e.target.closest('.sel-cargo');
@@ -1328,39 +1335,6 @@ async function resetarBanco() {{
   await carregarPainel();
 }}
 
-function ativarModoMaster() {{
-  activeRole = 'master';
-  $('#sim-role').value = 'master';
-  selectedRa = 'MASTER-001';
-  aplicarPerfilOperador();
-  renderSidebar();
-  renderTabela();
-  alertSigaa('Modo Usuário Master ativado! Perfil MASTER-001 selecionado com acesso irrestrito.');
-}}
-
-async function testarConsultaBroker() {{
-  const a = alunos.find(x => x.token === selectedRa) || alunos[0];
-  const out = $('#lgpd-broker-json');
-  if (!a) return;
-  const credencial = a.codigo_hce || a.uid_carteirinha || a.token;
-  const url = `/validar?id=${{encodeURIComponent(credencial)}}&recurso=catraca_principal`;
-  out.textContent = 'Consultando ' + url + '...';
-  try {{
-    const r = await fetch(url);
-    const d = await r.json();
-    out.textContent = `GET ${{url}}\\n\\n` + JSON.stringify(d, null, 2) +
-      '\\n\\n✅ Note: CPF, nome, nascimento, endereço, telefone e RA NÃO saíram do sistema legado.';
-  }} catch (err) {{
-    out.textContent = 'Erro ao consultar /validar: ' + err.message;
-  }}
-}}
-
-const urlRole = new URLSearchParams(location.search).get('role');
-if (urlRole && ROLES[urlRole]) {{
-  activeRole = urlRole;
-  $('#sim-role').value = urlRole;
-}}
-aplicarPerfilOperador();
 carregarPainel();
 </script>
 </body>
@@ -1384,7 +1358,7 @@ def render_backlog_html() -> str:
   </div>
 
   <div class="sigaa-modules">
-    <a class="mod-link" href="/admin">👥 Usuários &amp; Cargos (Admin)</a>
+    <a class="mod-link" href="/admin">👥 Usuários Cadastrados (Admin)</a>
     <a class="mod-link active" href="/backlog">📋 Backlog (Credenciais, Acessos &amp; Cadastro UID)</a>
     <a class="mod-link" href="{html.escape(WALLET_PUBLIC_URL)}/" target="_blank">🧭 Hub de Telas</a>
     <a class="mod-link" href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Wallet do Usuário</a>
@@ -1409,7 +1383,7 @@ def render_backlog_html() -> str:
         <div id="chips" style="margin-bottom:12px">Carregando...</div>
 
         <div class="form-grid" style="border-top:1px solid #D5E0F0;padding-top:10px">
-          <label class="fld" style="grid-column:1/-1">Usuário no Banco Legado (Matrícula / RA)
+          <label class="fld" style="grid-column:1/-1">Usuário no Banco de Dados (Matrícula / RA)
             <select class="s-in" id="assoc-ra"></select>
           </label>
           <label class="fld">UID Físico Lido *<input class="s-in" id="assoc-uid" placeholder="Ex: 536BCD0D"></label>

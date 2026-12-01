@@ -80,7 +80,7 @@
   <!-- 2. CREDENCIAIS EMITIDAS (UID / HCE) -->
   <div class="card">
     <div class="top" style="margin-bottom:8px">
-      <h2 style="margin:0">🔑 Credenciais no Banco Legado (<span id="count">0</span>)</h2>
+      <h2 style="margin:0">🔑 Credenciais no Banco de Dados (<span id="count">0</span>)</h2>
       <button type="button" class="ghost" style="padding:7px 12px;font-size:12.5px" id="btn-refresh">↻ Atualizar</button>
     </div>
     <div class="table-wrap">
@@ -144,7 +144,7 @@ async function carregar() {
       </tr>
     `).join('');
   } catch (_) {
-    $('#chips').textContent = 'Erro ao conectar ao sistema legado.';
+    $('#chips').textContent = 'Erro ao conectar ao servidor.';
   }
 }
 
