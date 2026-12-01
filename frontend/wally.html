@@ -2,190 +2,191 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Wally – carteira universitária</title>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0A1827">
+<title>Wally – Carteira Digital</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#F2F8FD;--sf:#fff;--tx:#14304F;--mu:#587289;--ln:#D9E6F1;--bl:#2B95D3;--sk:#45B0DA;--mn:#86D1A5;--nv:#14304F;--gl:rgba(69,176,218,.3);--gm:rgba(134,209,165,.35);color-scheme:light}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0A1827;--sf:#10263B;--tx:#EAF3FA;--mu:#8FA8BF;--ln:#1F3B56;--gl:rgba(43,149,211,.22);--gm:rgba(134,209,165,.12);color-scheme:dark}}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--tx);font:400 16px/1.45 Outfit,system-ui,-apple-system,"Segoe UI",sans-serif}
-.top,.intro,.grid{max-width:1040px;margin-left:auto;margin-right:auto}
-.top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:16px 18px 4px}
-.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:28px;letter-spacing:-.02em}
-.logo{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#fff;box-shadow:0 8px 20px -10px rgba(20,48,79,.6)}
-.logo img{width:40px;height:auto;display:block}
-.top-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.bstat{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:600;border:1px solid var(--ln);background:var(--sf);color:var(--mu)}
-.bstat i{width:8px;height:8px;border-radius:50%;background:#E8A317}.bstat.on i{background:#2EA66A}
-.hi{color:var(--mu)}.hi b{color:var(--tx)}
-.intro{padding:14px 18px 0;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px}
-h1{margin:0;font-size:clamp(28px,5vw,38px);font-weight:800;letter-spacing:-.025em;line-height:1.1}
-.intro p{margin:6px 0 0;color:var(--mu)}
-.nav-links{display:flex;gap:8px;flex-wrap:wrap}
-.nav-links a{text-decoration:none;font:600 13.5px Outfit,system-ui,sans-serif;padding:8px 13px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx)}
-.grid{display:grid;gap:26px;margin-top:18px;padding:0 18px 56px}
-@media(min-width:900px){.grid{grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:44px;align-items:start}.stage{position:sticky;top:16px}}
-.stage{position:relative;isolation:isolate}
-.stage::before{content:"";position:absolute;inset:20px -30px auto;height:480px;z-index:-1;background:radial-gradient(circle at 30% 40%,var(--gl),transparent 62%),radial-gradient(circle at 78% 68%,var(--gm),transparent 55%)}
-.pills{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}
-.pill{flex:none;display:flex;align-items:center;gap:8px;padding:9px 15px;border-radius:99px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);font:600 14px Outfit,system-ui,sans-serif;cursor:pointer}
-.pill i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#F2F8FD;--sf:#FFFFFF;--tx:#14304F;--mu:#587289;--ln:#D9E6F1;
+  --bl:#2B95D3;--nv:#14304F;--ok:#16A34A;--err:#DC2626;--warn:#D97706;
+  --gl:rgba(69,176,218,.28);--gm:rgba(134,209,165,.3);
+  color-scheme:light;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0A1827;--sf:#10263B;--tx:#EAF3FA;--mu:#8FA8BF;--ln:#1F3B56;
+    --gl:rgba(43,149,211,.22);--gm:rgba(134,209,165,.14);
+    color-scheme:dark;
+  }
+}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--tx);
+  font:400 16px/1.45 Outfit,system-ui,-apple-system,"Segoe UI",sans-serif;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:calc(28px + env(safe-area-inset-bottom,0px));
+}
+.app{max-width:460px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:23px;letter-spacing:-.02em}
+.logo{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#fff;box-shadow:0 6px 16px -8px rgba(20,48,79,.55)}
+.logo img{width:30px;height:auto;display:block}
+.bstat{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--ln);background:var(--sf);color:var(--mu)}
+.bstat i{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.bstat.on i{background:#2EA66A}
+
+.pills{display:flex;gap:8px;overflow-x:auto;padding:2px 0;scrollbar-width:none}
+.pill{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:99px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);font:600 13.5px Outfit,system-ui,sans-serif;cursor:pointer}
+.pill i{width:10px;height:10px;border-radius:50%}
 .pill.on{background:linear-gradient(135deg,#2B95D3,#1B5C92);color:#fff;border-color:transparent}
-.deck{perspective:1200px;padding:18px 0 10px;touch-action:pan-y;animation:fl 6s ease-in-out infinite}
-@keyframes fl{50%{transform:translateY(-8px)}}
-.deck.pop .card3d{animation:pop .55s cubic-bezier(.2,.9,.3,1.1)}
-@keyframes pop{from{opacity:0;transform:translateY(22px) scale(.93)}}
-.card3d{position:relative;width:18em;aspect-ratio:229/329;margin:0 auto;font-size:clamp(12.5px,4.2vw,16px);transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s ease-out;cursor:pointer;outline-offset:10px}
-.inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+
+/* Cartão 3D estilo Wallet */
+.stage{position:relative;isolation:isolate}
+.stage::before{content:"";position:absolute;inset:10px -16px auto;height:380px;z-index:-1;background:radial-gradient(circle at 30% 40%,var(--gl),transparent 62%),radial-gradient(circle at 78% 68%,var(--gm),transparent 55%)}
+.deck{perspective:1200px;padding:6px 0 8px;touch-action:pan-y}
+.deck.pop .card3d{animation:pop .48s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes pop{from{opacity:0;transform:translateY(18px) scale(.94)}}
+.card3d{position:relative;width:min(17.6em,84vw);aspect-ratio:229/329;margin:0 auto;font-size:15.5px;transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s ease-out;cursor:pointer}
+.inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .75s cubic-bezier(.2,.8,.2,1)}
 .inner.f{transform:rotateY(180deg)}
 [data-t=graduacao]{--cb:linear-gradient(160deg,#F8D032,#EEB90E);--ci:#14532D}
 [data-t=pos]{--cb:linear-gradient(155deg,#3DA6E0,#1F6FA8 55%,#14304F);--ci:#fff}
 [data-t=funcionario]{--cb:linear-gradient(155deg,#1F5C3F,#0E3322 70%,#081C13);--ci:#D9F2E4}
-.face{position:absolute;inset:0;overflow:hidden;border-radius:1.4em;background:var(--cb);color:var(--ci);backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 1.6em 2.4em -1.2em rgba(20,48,79,.55),inset 0 0 0 1px rgba(255,255,255,.35)}
-.face::before,.face::after{content:"";position:absolute;inset:0;pointer-events:none}
-.face::before{background:radial-gradient(circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.38),transparent 55%)}
-.face::after{background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.5) 50%,transparent 62%) 150% 0/250% 100% no-repeat;animation:sh 6s ease-in-out 1s infinite}
-@keyframes sh{40%,100%{background-position:-60% 0}}
+.face{position:absolute;inset:0;overflow:hidden;border-radius:1.4em;background:var(--cb);color:var(--ci);backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 1.4em 2.2em -1em rgba(20,48,79,.55),inset 0 0 0 1px rgba(255,255,255,.35)}
+.face::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 0%,rgba(255,255,255,.34),transparent 58%)}
 .back{transform:rotateY(180deg)}
-.hd{display:flex;align-items:center;gap:.7em;padding:1em 1.1em .5em}
-.em{width:2.9em;height:2.9em;flex:none;display:grid}
-.em svg,.em img{width:100%;height:100%;object-fit:contain}
-.hd h2{margin:0;font-size:1.35em;font-weight:800;letter-spacing:.02em;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere}
-.ph{width:76%;aspect-ratio:1.2;margin:.3em auto 0;border:.2em solid var(--ci);border-radius:.4em;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.3)}
-.ph img{width:100%;height:100%;object-fit:cover}.ph svg{width:55%;opacity:.6}
-.nm{margin:.45em .6em .1em;text-align:center;font-size:1.5em;font-weight:800;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.front p{margin:.1em 1.1em;font-size:.78em;line-height:1.24}.front p b{font-weight:800}
-.ins{position:absolute;left:1.1em;right:4.2em;bottom:1em;font-size:.92em;line-height:1.2}
-.holo{position:absolute;right:1em;bottom:1em;width:2.5em;height:2.5em;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;background:conic-gradient(#2B95D3,#86D1A5,#45B0DA,#14304F,#2B95D3);box-shadow:0 0 0 .15em rgba(255,255,255,.5);animation:hu 5s ease-in-out infinite}
-@keyframes hu{50%{filter:hue-rotate(50deg) saturate(1.3)}}
-.bs{display:flex;justify-content:space-between;align-items:center;padding:1.1em 1.1em .4em;font-size:.9em}
+.hd{display:flex;align-items:center;gap:.65em;padding:.95em 1.05em .45em}
+.em{width:2.5em;height:2.5em;flex:none;display:grid}
+.em svg{width:100%;height:100%}
+.hd h2{margin:0;font-size:1.25em;font-weight:800;letter-spacing:.02em;line-height:1.05;text-transform:uppercase}
+.ph{width:74%;aspect-ratio:1.22;margin:.25em auto 0;border:.2em solid var(--ci);border-radius:.45em;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.32)}
+.ph img{width:100%;height:100%;object-fit:cover}.ph svg{width:52%;opacity:.65}
+.nm{margin:.42em .6em .1em;text-align:center;font-size:1.4em;font-weight:800;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.front p{margin:.12em 1.05em;font-size:.77em;line-height:1.24}.front p b{font-weight:800}
+.ins{position:absolute;left:1.05em;right:4em;bottom:.95em;font-size:.88em}
+.holo{position:absolute;right:.95em;bottom:.9em;width:2.35em;height:2.35em;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;background:conic-gradient(#2B95D3,#86D1A5,#45B0DA,#14304F,#2B95D3);box-shadow:0 0 0 .14em rgba(255,255,255,.5)}
+.bs{display:flex;justify-content:space-between;align-items:center;padding:1em 1.05em .35em;font-size:.85em}
 .bs span{background:rgba(255,255,255,.25);border-radius:99px;padding:.15em .7em;font-weight:600}
-.qr{width:10.2em;height:10.2em;margin:.75em auto .55em;padding:.55em;background:#fff;border-radius:.9em;color:#14304F}
+.qr{width:9.8em;height:9.8em;margin:.6em auto .5em;padding:.5em;background:#fff;border-radius:.85em;color:#14304F}
 .qr svg{display:block;width:100%;height:100%}
-.kv{display:flex;justify-content:space-around;text-align:center;padding:0 .5em}
-.kv small{display:block;font-size:.63em;opacity:.85}.kv b{font-size:.82em}
-.st{width:max-content;max-width:90%;margin:.7em auto 0;background:rgba(255,255,255,.92);color:#14304F;border-radius:99px;padding:.3em .9em;font-size:.74em;font-weight:600;display:flex;align-items:center;gap:.5em}
-.st i{width:.7em;height:.7em;border-radius:50%;background:#2EA66A;flex:none}.st i.warn{background:#E8A317}.st i.off{background:#D64545}
-.tiny{position:absolute;left:1.2em;right:1.2em;bottom:1em;margin:0;text-align:center;font-size:.66em;line-height:1.3;opacity:.85}
-.ping{position:absolute;inset:-.5em;border-radius:1.8em;border:.2em solid var(--mn);opacity:0;pointer-events:none}
-.ping.go{animation:pg 1s ease-out 2}.ping.deny{border-color:#D64545}
+.kv{display:flex;justify-content:space-around;text-align:center;padding:0 .4em}
+.kv small{display:block;font-size:.62em;opacity:.85}.kv b{font-size:.8em}
+.st{width:max-content;max-width:90%;margin:.65em auto 0;background:rgba(255,255,255,.92);color:#14304F;border-radius:99px;padding:.26em .8em;font-size:.72em;font-weight:600;display:flex;align-items:center;gap:.45em}
+.st i{width:.66em;height:.66em;border-radius:50%;background:#2EA66A}.st i.warn{background:#E8A317}.st i.off{background:#D64545}
+.tiny{position:absolute;left:1em;right:1em;bottom:.9em;margin:0;text-align:center;font-size:.63em;opacity:.85}
+.ping{position:absolute;inset:-.45em;border-radius:1.7em;border:.2em solid #86D1A5;opacity:0;pointer-events:none}
+.ping.go{animation:pg 1s ease-out 2}.ping.deny{border-color:var(--err)}
 @keyframes pg{from{opacity:.95;transform:scale(.97)}to{opacity:0;transform:scale(1.1)}}
-.acts{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
-.hint{text-align:center;color:var(--mu);font-size:13px;margin:12px auto 0;max-width:30em}
-.btn{border:0;border-radius:14px;padding:11px 16px;font:600 14.5px/1 Outfit,system-ui,sans-serif;background:linear-gradient(135deg,#2B95D3,#1B5C92);color:#fff;cursor:pointer}
-.btn:active{transform:scale(.97)}.btn:disabled{opacity:.6;cursor:wait}
-.btn.ghost{background:transparent;color:var(--tx);border:1px solid var(--ln)}
-.side{display:grid;gap:18px}
-.panel{background:var(--sf);border:1px solid var(--ln);border-radius:20px;padding:20px}
-.pt{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 14px;flex-wrap:wrap}
-.pt h3{margin:0;font-size:19px;font-weight:800}.pt small{color:var(--mu);font-size:13px}
-.fg{display:grid;grid-template-columns:1fr 1fr;gap:12px}.w{grid-column:1/-1}
-label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--mu)}
-input,select{width:100%;min-width:0;padding:11px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font:400 14.5px Outfit,system-ui,sans-serif}
-.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+
+/* Controles touch-friendly */
+.actions{display:grid;gap:10px;margin-top:14px}
+.action-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.btn{
+  border:0;border-radius:14px;min-height:48px;padding:12px 14px;
+  font:700 15px/1.1 Outfit,system-ui,sans-serif;
+  background:linear-gradient(135deg,#2B95D3,#1B5C92);color:#fff;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+}
+.btn:active{transform:scale(.98)}.btn:disabled{opacity:.6;cursor:wait}
+.btn.ok{background:linear-gradient(135deg,#22C55E,#15803D)}
+.btn.ghost{background:var(--sf);color:var(--tx);border:1px solid var(--ln);font-weight:600}
+.btn.danger{background:var(--sf);color:var(--err);border:1px solid var(--ln);font-weight:600}
+
+.panel{background:var(--sf);border:1px solid var(--ln);border-radius:20px;padding:18px;display:grid;gap:12px}
+.pt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pt h3{margin:0;font-size:17px;font-weight:800}.pt small{color:var(--mu);font-size:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--mu)}
+input,select{
+  width:100%;min-height:46px;padding:11px 13px;border-radius:12px;
+  border:1px solid var(--ln);background:var(--bg);color:var(--tx);
+  font:400 16px Outfit,system-ui,sans-serif;
+}
+.msg{padding:12px;border-radius:12px;font-size:13.5px;font-weight:600;display:none}
+.msg.show{display:block}.msg.ok{background:rgba(22,163,74,.14);color:var(--ok)}.msg.err{background:rgba(220,38,38,.14);color:var(--err)}.msg.warn{background:rgba(217,119,6,.15);color:var(--warn)}
+
 .list{list-style:none;margin:0;padding:0}
-.list li{display:flex;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--ln)}
+.list li{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
 .list li:first-child{border-top:0;padding-top:0}.list li:last-child{padding-bottom:0}
-.list i{font-style:normal;font-size:21px;width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--bg)}
-.list b{display:block;font-size:15.5px;font-weight:600}.list small{color:var(--mu);font-size:13px}
-.list em{margin-left:auto;font-style:normal;font-weight:600;color:#2EA66A;text-align:right}
-.list em.warn{color:#E8A317}.list em.err{color:#D64545}
-.msg{margin-top:12px;padding:12px;border-radius:12px;font-size:13.5px;font-weight:600;display:none}
-.msg.show{display:block}.msg.ok{background:rgba(46,166,106,.15);color:#15803D}.msg.err{background:rgba(214,69,69,.15);color:#B91C1C}
-.wait{background:var(--sf);border:2px dashed var(--ln);border-radius:22px;padding:24px;text-align:center;display:grid;gap:12px}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--nv);color:#fff;padding:12px 20px;border-radius:99px;font-weight:600;font-size:15px;opacity:0;transition:.3s;pointer-events:none;z-index:9;box-shadow:0 14px 30px -10px rgba(0,0,0,.5)}
+.list i{font-style:normal;font-size:19px;width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--bg)}
+.list b{display:block;font-size:14.5px;font-weight:600}.list small{color:var(--mu);font-size:12.5px}
+.list em{margin-left:auto;font-style:normal;font-weight:700;color:var(--ok);font-size:13.5px;text-align:right}
+.list em.warn{color:var(--warn)}.list em.err{color:var(--err)}
+
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--nv);color:#fff;padding:12px 18px;border-radius:99px;font-weight:600;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20;max-width:90vw;text-align:center;box-shadow:0 12px 26px -10px rgba(0,0,0,.5)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <span class="logo"><img src="data:image/png;base64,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" alt=""></span>
-    <span>Wally</span>
-  </div>
-  <div class="top-r">
-    <span class="bstat" id="bstat"><i></i><span id="btext">Verificando...</span></span>
-    <span class="hi">Olá, <b id="hi">—</b></span>
-  </div>
-</header>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo"><img src="data:image/png;base64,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" alt=""></span>
+      <span>Wally</span>
+    </div>
+    <span class="bstat" id="bstat"><i></i><span id="btext">Conectando...</span></span>
+  </header>
 
-<div class="intro">
-  <div>
-    <h1>Minha carteira</h1>
-    <p>Vincule seu cartão físico pelo UID/NFC e use o Token HCE na catraca — nunca o RA.</p>
-  </div>
-  <div class="nav-links">
-    <a href="admin.html">🛠️ Admin (UID ↔ RA)</a>
-    <a href="unigestao.html">🎓 UniGestão</a>
-    <a href="demo_broker.html">🔐 Demo Catraca</a>
-  </div>
-</div>
+  <!-- Cartões do próprio usuário na Wallet -->
+  <div class="pills" id="pills"></div>
 
-<main class="grid">
-  <section class="stage" aria-label="Carteirinha">
-    <div class="pills" id="pills"></div>
-
-    <div id="card-area">
-      <div class="deck" id="deck">
-        <div class="card3d" id="tilt" role="button" tabindex="0" aria-label="Virar carteirinha">
-          <div class="inner" id="inner"></div>
-          <i class="ping" id="ping"></i>
-        </div>
+  <!-- CARTÃO ATIVO NA WALLET -->
+  <section class="stage" id="card-stage" style="display:none">
+    <div class="deck" id="deck">
+      <div class="card3d" id="tilt" role="button" tabindex="0" aria-label="Virar carteirinha">
+        <div class="inner" id="inner"></div>
+        <i class="ping" id="ping"></i>
       </div>
-      <div class="acts">
-        <button type="button" class="btn" id="flip">Virar carteirinha</button>
-        <select id="recurso" style="width:auto;padding:10px 12px">
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn ok" id="ok">📲 Passar na Catraca</button>
+      <div class="action-row">
+        <select id="recurso" aria-label="Recurso da catraca">
           <option value="catraca_principal">Catraca principal</option>
           <option value="biblioteca">Biblioteca</option>
           <option value="refeitorio">Refeitório</option>
         </select>
-        <button type="button" class="btn" id="ok">Validar na catraca</button>
-        <button type="button" class="btn ghost" id="nfc">NFC / HCE</button>
-        <button type="button" class="btn ghost" id="btn-sair">Sair</button>
+        <button type="button" class="btn" id="flip">🔄 Virar cartão</button>
       </div>
-      <p class="hint">Na catraca envia <code>codigo_hce</code> / <code>uid</code> (AID <code>F0010203040506</code>) — o RA fica só no legado.</p>
-    </div>
-
-    <div id="wait" class="wait" style="display:none">
-      <h2 style="margin:0;font-size:21px">Ativar Carteirinha Digital</h2>
-      <p style="margin:0;color:var(--mu);font-size:14px">Encoste sua carteirinha física na traseira do celular ou digite o UID para validar na base do legado.</p>
-      <label>UID do cartão físico
-        <input id="uid-wait" placeholder="Ex: 536BCD0D, EE7FC0F7 ou UID-0002">
-      </label>
-      <div class="row" style="justify-content:center;margin-top:4px">
-        <button type="button" class="btn" id="btn-wait-vincular">🔗 Vincular por UID</button>
-        <button type="button" class="btn ghost" id="btn-wait-nfc">📡 Ler Tag NFC</button>
+      <div class="action-row">
+        <button type="button" class="btn ghost" id="nfc">📡 Gravar / HCE</button>
+        <button type="button" class="btn danger" id="btn-sair">🚪 Remover / Sair</button>
       </div>
-      <small id="wait-msg" style="color:var(--mu)"></small>
     </div>
   </section>
 
-  <div class="side">
-    <section class="panel">
-      <div class="pt">
-        <h3>Vincular por UID (App Android / NFC)</h3>
-        <small>Consulta <code>POST /vincular</code> no legado</small>
-      </div>
-      <div class="fg">
-        <label>UID físico (cartão / tag)
-          <input id="uid-input" placeholder="Ex: 536BCD0D ou 9B8929F0 (inválido)">
-        </label>
-        <label style="justify-content:flex-end">
-          <button type="button" class="btn" id="btn-vincular">🔗 Vincular por UID</button>
-        </label>
-      </div>
-      <div class="row">
-        <button type="button" class="btn ghost" id="btn-nfc-scan">📡 Ler Cartão NFC físico</button>
-      </div>
-      <div class="msg" id="vinculo-msg"></div>
-    </section>
+  <!-- LEITOR / VINCULAÇÃO / EMISSÃO NA WALLET -->
+  <section class="panel" id="bind-panel">
+    <div class="pt">
+      <h3 id="bind-title">Ativar Carteirinha na Wallet</h3>
+      <small>NFC / UID</small>
+    </div>
+    <button type="button" class="btn" id="btn-nfc-scan">📡 Ler Cartão Físico (NFC)</button>
+    <label>Ou digite o UID do cartão
+      <input id="uid-input" placeholder="Ex: 536BCD0D ou EE7FC0F7" autocomplete="off">
+    </label>
+    <button type="button" class="btn ghost" id="btn-vincular">🔗 Associar / Emitir por UID</button>
 
-    <section class="panel" id="legado">
-      <div class="pt"><h3>Status no legado</h3><small>Fonte da verdade: <code>instituicao.db</code></small></div>
+    <!-- Passo extra se o UID lido ainda não estiver associado a um RA no SIGAA -->
+    <div id="ra-assoc-box" style="display:none;border-top:1px solid var(--ln);padding-top:12px;display:none;gap:10px">
+      <div class="msg show warn" id="ra-assoc-hint" style="margin:0"></div>
+      <label>Seu RA (para vincular este cartão à sua matrícula no SIGAA)
+        <input id="ra-input" placeholder="Ex: 11202320826" inputmode="numeric">
+      </label>
+      <button type="button" class="btn ok" id="btn-associar-ra">✅ Associar ao meu RA e Emitir</button>
+    </div>
+
+    <div class="msg" id="vinculo-msg"></div>
+  </section>
+
+  <!-- STATUS E DETALHES DA CARTEIRA ATIVA -->
+  <div id="details-wrap" style="display:none;gap:16px">
+    <section class="panel">
+      <div class="pt"><h3>Credencial da Wallet</h3><small>Legado (SIGAA)</small></div>
       <ul class="list" id="legado-info"></ul>
     </section>
 
@@ -195,39 +196,41 @@ input,select{width:100%;min-width:0;padding:11px 12px;border-radius:12px;border:
     </section>
 
     <section class="panel">
-      <div class="pt"><h3>Usos recentes (via Broker)</h3><small>Somente UID/HCE, sem dados pessoais</small></div>
+      <div class="pt"><h3>Últimos acessos</h3><small>Via Broker (UID/HCE)</small></div>
       <ul class="list" id="recent-list"></ul>
     </section>
   </div>
-</main>
+</div>
 
 <div id="toast" role="status"></div>
 
 <script>
 const BROKER_URL = 'https://wally-5yxw.onrender.com';
 const LEGACY_URL = 'https://legacy-system-cyc5.onrender.com';
+const STORAGE_KEY = 'wally-user-wallet-v3';
 const $ = s => document.querySelector(s);
-const deck = $('#deck'), tilt = $('#tilt'), inner = $('#inner');
+
 const TH = { graduacao: ['#EEB90E', 'Graduação'], pos: ['#2B95D3', 'Pós-graduação'], funcionario: ['#1F5C3F', 'Funcionário'] };
 const EMB = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 11l3.9 8.1 8.9 1.1-6.5 6.2 1.6 8.8L24 30.8l-7.9 4.4 1.6-8.8-6.5-6.2 8.9-1.1z" fill="currentColor"/></svg>';
 const USER = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c.6-4.6 4-7 8.5-7s7.9 2.4 8.5 7z"/></svg>';
 
-const FALLBACK = [
-  { nome: 'ALISON VIANA DIAS', token: '11202320826', uid_carteirinha: 'EE7FC0F7', codigo_hce: 'TOKEN_EE7FC0F7', curso: 'CIÊNCIA E TECNOLOGIA/PROGRAD', status: 'ativo', nivel: 'graduacao', titulo: 'ESTUDANTE', validade: '2027-03-31', recursos_autorizados: 'catraca_principal,biblioteca,refeitorio', foto_url: '' },
-  { nome: 'CAIO CAMARGO VENANCIO', token: '11202421752', uid_carteirinha: 'UID-0002', codigo_hce: 'TOKEN_UID_0002', curso: 'CIÊNCIA E TECNOLOGIA/PROGRAD', status: 'ativo', nivel: 'graduacao', titulo: 'ESTUDANTE', validade: '2027-03-31', recursos_autorizados: 'catraca_principal,biblioteca,refeitorio', foto_url: '' },
-  { nome: 'CLARA DIAS FERRO', token: '11202421578', uid_carteirinha: 'UID-0003', codigo_hce: 'TOKEN_UID_0003', curso: 'CIÊNCIA E TECNOLOGIA/PROGRAD', status: 'ativo', nivel: 'graduacao', titulo: 'ESTUDANTE', validade: '2027-03-31', recursos_autorizados: 'catraca_principal,biblioteca,refeitorio', foto_url: '' },
-  { nome: 'GABRIEL GOMES SANTOS', token: '11202320258', uid_carteirinha: 'UID-0004', codigo_hce: 'TOKEN_UID_0004', curso: 'CIÊNCIA E TECNOLOGIA/PROGRAD', status: 'ativo', nivel: 'graduacao', titulo: 'ESTUDANTE', validade: '2027-03-31', recursos_autorizados: 'catraca_principal,biblioteca,refeitorio', foto_url: '' },
-  { nome: 'HAYDAR HUSSEIN MOHSEN', token: '11202532639', uid_carteirinha: '536BCD0D', codigo_hce: 'TOKEN_HAYDAR_001', curso: 'CIÊNCIA E TECNOLOGIA/PROGRAD', status: 'ativo', nivel: 'graduacao', titulo: 'ESTUDANTE', validade: '2027-03-31', recursos_autorizados: 'catraca_principal,biblioteca,refeitorio', foto_url: '' },
-  { nome: 'MURILO POCARLI DE CARVALHO', token: '11202021735', uid_carteirinha: 'UID-0006', codigo_hce: 'TOKEN_UID_0006', curso: 'CIÊNCIA E TECNOLOGIA/PROGRAD', status: 'ativo', nivel: 'graduacao', titulo: 'ESTUDANTE', validade: '2027-03-31', recursos_autorizados: 'catraca_principal,biblioteca,refeitorio', foto_url: '' }
-];
+let walletCards = [];
+let curIdx = 0;
+let showBinder = false;
+let pendingUid = '';
 
-let cards = [...FALLBACK];
-let curRa = cards[0].token;
-let vinculado = true;
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  if (Array.isArray(saved)) walletCards = saved;
+} catch (_) {}
+
+const saveWallet = () => {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(walletCards)); } catch (_) {}
+};
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 const fmt = v => v ? v.split('-').reverse().join('/') : '—';
-const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2500); };
+const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); };
 
 const qr = s => {
   let h = 2166136261;
@@ -245,139 +248,126 @@ const qr = s => {
   return `<svg viewBox="-1 -1 27 27" shape-rendering="crispEdges"><path d="${d}" fill="currentColor"/></svg>`;
 };
 
-function currentCard() {
-  const comUid = cards.filter(c => c.uid_carteirinha);
-  return comUid.find(c => c.token === curRa) || comUid[0] || cards[0];
-}
-
 function stat(c) {
-  if ((c.status || '').toLowerCase() === 'trancado') return ['off', 'Trancada / Bloqueada'];
+  if ((c.status || '').toLowerCase() === 'trancado') return ['off', 'Bloqueada'];
   if ((c.status || '').toLowerCase() === 'inadimplente') return ['warn', 'Inadimplente'];
   const v = c.validade || '2027-03-31';
   const d = Math.ceil((new Date(v + 'T23:59:59') - Date.now()) / 864e5);
-  return d < 0 ? ['off', 'Expirada'] : d <= 30 ? ['warn', 'Vence em ' + d + ' dias'] : ['', 'Ativa, ' + d + ' dias restantes'];
+  return d < 0 ? ['off', 'Expirada'] : d <= 30 ? ['warn', 'Vence em ' + d + ' dias'] : ['', 'Ativa · ' + d + ' dias'];
 }
 
 function faces(c) {
   const [k, t] = stat(c);
-  const rawFoto = c.foto_url_absoluta || c.foto_url || '';
+  const rawFoto = c.foto_url || '';
   const foto = rawFoto && !/^https?:\/\//i.test(rawFoto) && !rawFoto.startsWith('data:')
     ? `${LEGACY_URL}${rawFoto.startsWith('/') ? '' : '/'}${rawFoto}` : rawFoto;
-  const hce = c.codigo_hce || c.uid_carteirinha || 'SEM_UID';
+  const hce = c.codigo_hce || c.uid_fisico;
   return `<div class="face front">
     <div class="hd"><span class="em">${EMB}</span><h2>${esc(c.titulo || 'ESTUDANTE')}</h2></div>
     <div class="ph">${foto ? `<img src="${esc(foto)}" alt="Foto">` : USER}</div>
-    <div class="nm">${esc((c.nome || '').trim().split(/\s+/)[0] || 'Nome')}</div>
+    <div class="nm">${esc((c.nome || '').trim().split(/\s+/)[0] || 'Aluno')}</div>
     <p><b>NOME:</b> ${esc(c.nome)}</p>
     <p><b>CURSO:</b> ${esc(c.curso)}</p>
-    <p><b>UID:</b> ${esc(c.uid_carteirinha || '—')}</p>
-    <div class="ins">UFABC · UniGestão</div>
+    <p><b>UID:</b> ${esc(c.uid_fisico)}</p>
+    <div class="ins">${esc(c.instituicao || 'UFABC · SIGAA')}</div>
     <span class="holo">W</span>
   </div>
   <div class="face back">
-    <div class="bs"><b>Carteirinha digital</b><span>Wally HCE</span></div>
-    <div class="qr">${qr(hce + '|' + (c.uid_carteirinha || ''))}</div>
+    <div class="bs"><b>Carteira Digital</b><span>Wally HCE</span></div>
+    <div class="qr">${qr(hce + '|' + c.uid_fisico)}</div>
     <div class="kv">
       <div><small>Token Catraca (HCE)</small><b>${esc(hce)}</b></div>
       <div><small>Validade</small><b>${fmt(c.validade || '2027-03-31')}</b></div>
     </div>
     <div class="st"><i class="${k}"></i>${t}</div>
-    <p class="tiny">UID ${esc(c.uid_carteirinha || '—')} · AID F0010203040506 (sem expor RA)</p>
+    <p class="tiny">UID ${esc(c.uid_fisico)} · AID F0010203040506</p>
   </div>`;
 }
 
-function show(animate = false) {
-  const comUid = cards.filter(c => c.uid_carteirinha);
-  $('#pills').innerHTML = comUid.map(x =>
-    `<button type="button" class="pill${vinculado && x.token === currentCard().token ? ' on' : ''}" data-ra="${esc(x.token)}">
-      <i style="background:${TH[x.nivel]?.[0] || '#EEB90E'}"></i>${esc((x.nome || '').split(' ')[0])}
+function render(animate = false) {
+  const hasCards = walletCards.length > 0;
+  $('#pills').innerHTML = walletCards.map((c, i) =>
+    `<button type="button" class="pill${!showBinder && i === curIdx ? ' on' : ''}" data-i="${i}">
+      <i style="background:${TH[c.nivel]?.[0] || '#EEB90E'}"></i>${esc((c.nome || '').split(' ')[0])}
     </button>`
-  ).join('');
+  ).join('') + (hasCards ? `<button type="button" class="pill${showBinder ? ' on' : ''}" id="btn-add-more">+ Vincular outro</button>` : '');
 
-  if (!vinculado || !comUid.length) {
-    $('#card-area').style.display = 'none';
-    $('#wait').style.display = 'grid';
-    $('#hi').textContent = 'Visitante';
-    $('#legado-info').innerHTML = '<li><i>🔌</i><div><b>Sem carteirinha ativa</b><small>Vincule pelo UID físico acima</small></div><em class="warn">Aguardando</em></li>';
+  if (!hasCards || showBinder) {
+    $('#card-stage').style.display = 'none';
+    $('#details-wrap').style.display = 'none';
+    $('#bind-panel').style.display = 'grid';
+    $('#bind-title').textContent = hasCards ? 'Adicionar outra carteirinha' : 'Ativar Carteirinha na Wallet';
     return;
   }
 
-  $('#card-area').style.display = 'block';
-  $('#wait').style.display = 'none';
+  $('#bind-panel').style.display = 'none';
+  $('#card-stage').style.display = 'block';
+  $('#details-wrap').style.display = 'grid';
 
-  const c = currentCard();
-  curRa = c.token;
+  const c = walletCards[curIdx] || walletCards[0];
+  const inner = $('#inner');
   inner.dataset.t = c.nivel || 'graduacao';
   inner.innerHTML = faces(c);
-  $('#hi').textContent = (c.nome || '').split(' ')[0];
 
   const stMap = { ativo: ['Ativo', ''], inadimplente: ['Inadimplente', 'warn'], trancado: ['Bloqueado', 'err'] };
-  const [stTxt, stCls] = stMap[(c.status || '').toLowerCase()] || [c.status || '—', ''];
+  const [stTxt, stCls] = stMap[(c.status || '').toLowerCase()] || [c.status || 'Ativo', ''];
+
   $('#legado-info').innerHTML = `
-    <li><i>🪪</i><div><b>UID Físico (Cartão)</b><small>Associado ao aluno no legado</small></div><em>${esc(c.uid_carteirinha)}</em></li>
-    <li><i>🔑</i><div><b>Código HCE (Catraca)</b><small>Enviado ao Broker em vez do RA</small></div><em>${esc(c.codigo_hce || c.uid_carteirinha)}</em></li>
-    <li><i>🏷️</i><div><b>RA (Somente Legado)</b><small>Nunca trafega na catraca</small></div><em>${esc(c.token)}</em></li>
-    <li><i>🔒</i><div><b>Status no Legado</b><small>Fonte da verdade</small></div><em class="${stCls}">${stTxt}</em></li>
+    <li><i>🪪</i><div><b>UID Físico</b><small>Cartão associado</small></div><em>${esc(c.uid_fisico)}</em></li>
+    <li><i>🔑</i><div><b>Token HCE (Catraca)</b><small>Usado na catraca no lugar do RA</small></div><em>${esc(c.codigo_hce)}</em></li>
+    <li><i>🏷️</i><div><b>RA</b><small>Armazenado apenas no legado</small></div><em>${esc(c.matricula || c.ra)}</em></li>
+    <li><i>🔒</i><div><b>Status</b><small>Consultado no SIGAA</small></div><em class="${stCls}">${stTxt}</em></li>
   `;
 
-  const ativo = (c.status || '').toLowerCase() === 'ativo';
-  const rec = (c.recursos_autorizados || '').split(',').map(s => s.trim());
+  const ativo = (c.status || 'ativo').toLowerCase() === 'ativo';
+  const rec = (c.recursos_autorizados || 'catraca_principal,biblioteca,refeitorio').split(',').map(s => s.trim());
   $('#beneficios').innerHTML = [
     ['🎟️', 'Meia-entrada', 'Cinema, teatro e shows', ativo],
     ['🍽️', 'Restaurante universitário', 'Refeição subsidiada', ativo && rec.includes('refeitorio')],
     ['📚', 'Biblioteca', 'Empréstimos e catraca', ativo && rec.includes('biblioteca')],
-    ['🚪', 'Catraca principal', 'Liberação via UID/HCE', ativo && rec.includes('catraca_principal')]
+    ['🚪', 'Catraca principal', 'Acesso por UID / HCE', ativo && rec.includes('catraca_principal')]
   ].map(([ic, nm, ds, ok]) =>
     `<li><i>${ic}</i><div><b>${nm}</b><small>${ds}</small></div><em class="${ok ? '' : 'err'}">${ok ? 'Ativo' : 'Bloqueado'}</em></li>`
   ).join('');
 
-  if (animate) { deck.classList.remove('pop'); void deck.offsetWidth; deck.classList.add('pop'); }
-  carregarLogsCard();
+  if (animate) { const d = $('#deck'); d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
+  carregarLogsUsuario();
 }
 
-async function carregarLegado() {
+function adicionarNaWallet(cardData) {
+  const uid = cardData.uid_fisico;
+  const idx = walletCards.findIndex(x => x.uid_fisico === uid || x.matricula === cardData.matricula);
+  if (idx >= 0) {
+    walletCards[idx] = cardData;
+    curIdx = idx;
+  } else {
+    walletCards.push(cardData);
+    curIdx = walletCards.length - 1;
+  }
+  showBinder = false;
+  pendingUid = '';
+  $('#ra-assoc-box').style.display = 'none';
+  saveWallet();
+  render(true);
+}
+
+async function provisionarNoBroker(token) {
   try {
-    const r = await fetch(`${LEGACY_URL}/interno/alunos`);
-    if (r.ok) {
-      const d = await r.json();
-      if (Array.isArray(d.alunos) && d.alunos.length) cards = d.alunos;
-    }
+    await fetch(`${BROKER_URL}/wallet/provisionar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, origem: 'wally_mobile_wallet' })
+    });
   } catch (_) {}
-  show(false);
-}
-
-async function checkBroker() {
-  try {
-    const r = await fetch(`${BROKER_URL}/`);
-    $('#bstat').className = r.ok ? 'bstat on' : 'bstat';
-    $('#btext').textContent = r.ok ? 'Broker online' : 'Broker offline';
-  } catch (_) {
-    $('#bstat').className = 'bstat';
-    $('#btext').textContent = 'Broker offline';
-  }
-}
-
-async function carregarLogsCard() {
-  const ul = $('#recent-list');
-  const c = currentCard();
-  if (!c || !vinculado) { ul.innerHTML = ''; return; }
-  const tok = c.codigo_hce || c.uid_carteirinha;
-  try {
-    const r = await fetch(`${BROKER_URL}/logs?token=${encodeURIComponent(tok)}`);
-    const d = await r.json();
-    const logs = (d.logs || []).slice(0, 5);
-    ul.innerHTML = logs.length
-      ? logs.map(l => `<li><i>${l.autorizado ? '✅' : '⛔'}</i><div><b>${esc(l.recurso)}</b><small>${esc(l.timestamp.replace('T', ' '))} · ${esc(l.motivo)}</small></div><em class="${l.autorizado ? '' : 'err'}">${l.autorizado ? '✓' : '✕'}</em></li>`).join('')
-      : '<li><i>🕒</i><div><b>Sem usos recentes</b><small>Clique em "Validar na catraca"</small></div><em>—</em></li>';
-  } catch (_) {
-    ul.innerHTML = '<li><i>ℹ️</i><div><b>Aguardando Broker</b><small>Clique em "Validar na catraca"</small></div><em class="warn">—</em></li>';
-  }
 }
 
 async function vincularPorUid(uidRaw) {
   const uid = (uidRaw || '').trim().toUpperCase();
-  if (!uid) { toast('Digite ou aproxime um UID.'); return; }
-  const box = $('#vinculo-msg'), wmsg = $('#wait-msg');
+  if (!uid) { toast('Aproxime o cartão NFC ou digite o UID.'); return; }
+  const msg = $('#vinculo-msg');
+  msg.className = 'msg show ok';
+  msg.textContent = `Validando UID ${uid} no SIGAA...`;
+
   try {
     const r = await fetch(`${LEGACY_URL}/vincular`, {
       method: 'POST',
@@ -386,23 +376,48 @@ async function vincularPorUid(uidRaw) {
     });
     const d = await r.json();
     if (!d.autorizado) {
-      box.className = 'msg show err';
-      box.textContent = `⛔ ${d.erro || 'Cartão não autorizado'} (registrado em Cartões Inválidos Recentes)`;
-      wmsg.textContent = d.erro || 'Cartão não autorizado.';
-      toast('UID não autorizado');
+      msg.className = 'msg show err';
+      msg.textContent = d.erro || 'Cartão não autorizado.';
+      if (d.nao_associado) {
+        pendingUid = uid;
+        $('#ra-assoc-hint').textContent = `UID ${uid} lido! Informe seu RA para associá-lo ao seu cadastro no SIGAA e emitir sua Wallet agora.`;
+        $('#ra-assoc-box').style.display = 'grid';
+      }
       return;
     }
-    await carregarLegado();
-    curRa = d.ra || d.matricula;
-    vinculado = true;
-    show(true);
-    box.className = 'msg show ok';
-    box.textContent = `✅ Carteirinha ativada: ${d.nome} · UID ${d.uid_fisico} · HCE ${d.codigo_hce}`;
-    wmsg.textContent = 'Carteirinha ativada!';
-    toast('Carteirinha ativada via UID!');
+    await provisionarNoBroker(d.codigo_hce || d.uid_fisico);
+    adicionarNaWallet(d);
+    toast('Carteirinha emitida na Wallet!');
   } catch (_) {
-    box.className = 'msg show err';
-    box.textContent = 'Erro ao conectar ao sistema legado.';
+    msg.className = 'msg show err';
+    msg.textContent = 'Servidor do SIGAA acordando ou indisponível. Tente em alguns segundos.';
+  }
+}
+
+async function associarRaEEmitir() {
+  const ra = $('#ra-input').value.trim();
+  const uid = pendingUid || $('#uid-input').value.trim().toUpperCase();
+  const msg = $('#vinculo-msg');
+  if (!ra || !uid) { toast('Informe o RA e o UID do cartão.'); return; }
+
+  try {
+    const r = await fetch(`${LEGACY_URL}/api/wallet/associar-ra`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ra, uid_fisico: uid })
+    });
+    const d = await r.json();
+    if (!d.autorizado) {
+      msg.className = 'msg show err';
+      msg.textContent = d.erro || 'Não foi possível associar o UID ao RA.';
+      return;
+    }
+    await provisionarNoBroker(d.codigo_hce || d.uid_fisico);
+    adicionarNaWallet(d);
+    toast('UID associado ao RA e carteirinha emitida!');
+  } catch (_) {
+    msg.className = 'msg show err';
+    msg.textContent = 'Erro de conexão com o SIGAA.';
   }
 }
 
@@ -411,38 +426,78 @@ async function lerNfc() {
     try {
       const reader = new NDEFReader();
       await reader.scan();
-      toast('Aproxime a carteirinha física...');
+      toast('Encoste sua carteirinha na traseira do celular...');
       reader.onreading = ev => {
         const uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase();
         if (uid) {
           $('#uid-input').value = uid;
-          $('#uid-wait').value = uid;
           vincularPorUid(uid);
+        } else {
+          toast('Tag detectada, mas sem UID legível. Digite o UID manualmente.');
         }
       };
-    } catch (e) { toast('Erro NFC: ' + (e.message || 'verifique permissões')); }
+    } catch (e) {
+      toast('Permita o uso de NFC no navegador: ' + (e.message || ''));
+    }
   } else {
-    const sim = '536BCD0D';
-    $('#uid-input').value = sim;
-    $('#uid-wait').value = sim;
-    toast('Web NFC indisponível aqui — simulando leitura ' + sim);
-    vincularPorUid(sim);
+    toast('Web NFC funciona no Chrome para Android. Digite o UID abaixo para testar.');
   }
 }
 
-$('#pills').onclick = e => { const b = e.target.closest('button[data-ra]'); if (b) { curRa = b.dataset.ra; vinculado = true; show(true); } };
-const flip = () => inner.classList.toggle('f');
-$('#flip').onclick = flip; tilt.onclick = flip;
-tilt.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };
-$('#btn-sair').onclick = () => { vinculado = false; inner.classList.remove('f'); show(false); toast('Carteirinha desvinculada'); };
-$('#btn-vincular').onclick = () => vincularPorUid($('#uid-input').value);
-$('#btn-wait-vincular').onclick = () => vincularPorUid($('#uid-wait').value);
+async function checkBroker() {
+  try {
+    const r = await fetch(`${BROKER_URL}/`);
+    $('#bstat').className = r.ok ? 'bstat on' : 'bstat';
+    $('#btext').textContent = r.ok ? 'Catraca Online' : 'Offline';
+  } catch (_) {
+    $('#bstat').className = 'bstat';
+    $('#btext').textContent = 'Offline';
+  }
+}
+
+async function carregarLogsUsuario() {
+  const ul = $('#recent-list');
+  const c = walletCards[curIdx];
+  if (!c) return;
+  const tok = c.codigo_hce || c.uid_fisico;
+  try {
+    const r = await fetch(`${BROKER_URL}/logs?token=${encodeURIComponent(tok)}`);
+    const d = await r.json();
+    const logs = (d.logs || []).slice(0, 5);
+    ul.innerHTML = logs.length
+      ? logs.map(l => `<li><i>${l.autorizado ? '✅' : '⛔'}</i><div><b>${esc(l.recurso)}</b><small>${esc(l.timestamp.replace('T', ' '))} · ${esc(l.motivo)}</small></div><em class="${l.autorizado ? '' : 'err'}">${l.autorizado ? 'Liberado' : 'Negado'}</em></li>`).join('')
+      : '<li><i>🕒</i><div><b>Sem acessos recentes</b><small>Toque em "Passar na Catraca" para validar</small></div><em>—</em></li>';
+  } catch (_) {
+    ul.innerHTML = '<li><i>ℹ️</i><div><b>Conectando à catraca...</b><small>Tente novamente em instantes</small></div><em class="warn">—</em></li>';
+  }
+}
+
+$('#pills').onclick = e => {
+  if (e.target.id === 'btn-add-more') { showBinder = true; render(false); return; }
+  const b = e.target.closest('button[data-i]');
+  if (b) { curIdx = +b.dataset.i; showBinder = false; render(true); }
+};
+
+const flip = () => $('#inner').classList.toggle('f');
+$('#flip').onclick = flip;
+$('#tilt').onclick = flip;
 $('#btn-nfc-scan').onclick = lerNfc;
-$('#btn-wait-nfc').onclick = lerNfc;
+$('#btn-vincular').onclick = () => vincularPorUid($('#uid-input').value);
+$('#btn-associar-ra').onclick = associarRaEEmitir;
+
+$('#btn-sair').onclick = () => {
+  walletCards.splice(curIdx, 1);
+  curIdx = 0;
+  $('#inner').classList.remove('f');
+  saveWallet();
+  render(false);
+  toast('Carteirinha removida deste dispositivo');
+};
 
 $('#ok').onclick = async () => {
-  const c = currentCard();
-  const token = c.codigo_hce || c.uid_carteirinha;
+  const c = walletCards[curIdx];
+  if (!c) return;
+  const token = c.codigo_hce || c.uid_fisico;
   const recurso = $('#recurso').value;
   const p = $('#ping');
   try {
@@ -455,51 +510,69 @@ $('#ok').onclick = async () => {
     p.classList.remove('go', 'deny'); void p.offsetWidth;
     if (!d.autorizado) p.classList.add('deny');
     p.classList.add('go');
-    toast(d.autorizado ? `✅ Catraca liberada (${token})` : `⛔ Negado: ${d.motivo}`);
-    carregarLogsCard();
+    toast(d.autorizado ? `✅ Catraca liberada!` : `⛔ Acesso negado: ${d.motivo}`);
+    carregarLogsUsuario();
   } catch (_) {
-    toast('Broker indisponível no momento');
+    toast('Catraca / Broker acordando... tente em instantes');
   }
 };
 
 $('#nfc').onclick = async () => {
-  const c = currentCard();
-  const payload = JSON.stringify({ uid_fisico: c.uid_carteirinha, codigo_hce: c.codigo_hce, aid: 'F0010203040506' });
+  const c = walletCards[curIdx];
+  if (!c) return;
+  const payload = JSON.stringify({ uid_fisico: c.uid_fisico, codigo_hce: c.codigo_hce, aid: 'F0010203040506' });
   const btn = $('#nfc'), old = btn.textContent;
-  btn.disabled = true; btn.textContent = 'Aproxime a tag...';
+  btn.disabled = true; btn.textContent = 'Aproxime...';
   try {
     if ('NDEFReader' in window) {
       const w = new NDEFReader();
       await w.write({ records: [{ recordType: 'text', data: payload }] });
-      toast('Token HCE gravado na tag NFC');
+      toast('Token HCE gravado na tag NFC!');
     } else {
-      await new Promise(r => setTimeout(r, 700));
-      toast(`HCE: AID F0010203040506 -> ${c.codigo_hce || c.uid_carteirinha}`);
+      await new Promise(r => setTimeout(r, 600));
+      toast(`HCE ativo (${c.codigo_hce})`);
     }
   } catch (e) { toast('Erro NFC: ' + (e.message || 'tente novamente')); }
   finally { btn.disabled = false; btn.textContent = old; }
 };
 
-deck.onpointermove = e => { const r = deck.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5, s = tilt.style; s.setProperty('--rx', -y * 14 + 'deg'); s.setProperty('--ry', x * 18 + 'deg'); s.setProperty('--mx', (x + .5) * 100 + '%'); s.setProperty('--my', (y + .5) * 100 + '%'); };
-deck.onpointerleave = () => { tilt.style.setProperty('--rx', '0deg'); tilt.style.setProperty('--ry', '0deg'); };
-
-// Suporte a ?import=WALLY1|... (vindo do UniGestão) e ?uid=... (vindo do Admin)
-const params = new URLSearchParams(window.location.search);
-const imp = params.get('import');
-const uidParam = params.get('uid');
-if (imp) {
-  const parts = imp.split('|');
-  const maybeUid = parts[8] || parts[5];
-  if (maybeUid) setTimeout(() => vincularPorUid(maybeUid), 250);
-  history.replaceState({}, '', 'wally.html');
-} else if (uidParam) {
-  setTimeout(() => vincularPorUid(uidParam), 250);
-  history.replaceState({}, '', 'wally.html');
+// Sincroniza dados/status atuais do cartão selecionado com o SIGAA
+async function sincronizarCartaoAtual() {
+  const c = walletCards[curIdx];
+  if (!c || !c.uid_fisico) return;
+  try {
+    const r = await fetch(`${LEGACY_URL}/vincular`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid_fisico: c.uid_fisico })
+    });
+    const d = await r.json();
+    if (d.autorizado) {
+      walletCards[curIdx] = d;
+      saveWallet();
+      render(false);
+    }
+  } catch (_) {}
 }
 
-carregarLegado();
+// Suporte a ?uid=... ou ?import=WALLY1|... enviado pelo Admin do SIGAA
+const params = new URLSearchParams(window.location.search);
+const uidParam = params.get('uid');
+const impParam = params.get('import');
+if (uidParam) {
+  history.replaceState({}, '', 'wally.html');
+  vincularPorUid(uidParam);
+} else if (impParam) {
+  const parts = impParam.split('|');
+  const maybeUid = parts[8] || parts[5];
+  history.replaceState({}, '', 'wally.html');
+  if (maybeUid) vincularPorUid(maybeUid);
+}
+
+render(false);
+sincronizarCartaoAtual();
 checkBroker();
-setInterval(checkBroker, 5000);
+setInterval(checkBroker, 6000);
 </script>
 </body>
 </html>

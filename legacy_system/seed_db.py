@@ -4,7 +4,7 @@ banco_dados_carteirinha.xlsx (aba 'Discentes'), mantendo o RA (`token`) como cha
 institucional no legado e associando `uid_carteirinha` + `codigo_hce` para uso na
 catraca e na carteirinha digital.
 
-Rode uma vez (ou sempre que editar a planilha):
+Rode uma vez (ou sempre que quiser resetar o banco):
     python3 seed_db.py
 """
 
@@ -34,6 +34,13 @@ FALLBACK_ALUNOS = [
 def gerar_codigo_hce(uid: str) -> str:
     limpo = re.sub(r"[^A-Z0-9]", "_", (uid or "").strip().upper())
     return f"TOKEN_{limpo}" if limpo else ""
+
+
+def inferir_entrada(ra: str) -> str:
+    # Ex: 11202320826 -> ano 2023 quadrimestre 2 -> 2023.2
+    if len(ra) >= 7 and ra[2:6].isdigit():
+        return f"{ra[2:6]}.{ra[6] if ra[6] in '123' else '2'}"
+    return "2024.2"
 
 
 def carregar_da_planilha():
@@ -83,7 +90,8 @@ def criar_banco():
             titulo TEXT NOT NULL DEFAULT 'ESTUDANTE',
             nivel TEXT NOT NULL DEFAULT 'graduacao',
             validade TEXT NOT NULL DEFAULT '2027-03-31',
-            foto_url TEXT NOT NULL DEFAULT ''
+            foto_url TEXT NOT NULL DEFAULT '',
+            entrada TEXT NOT NULL DEFAULT '2023.2'
         )
     """)
 
@@ -122,9 +130,9 @@ def criar_banco():
             "graduacao",
             "2027-03-31",
             "",
+            inferir_entrada(ra),
         ))
 
-    # Registro extra sem UID associado para testar associação de UID -> RA no painel
     alunos_db.append((
         "11202488888",
         None,
@@ -134,16 +142,17 @@ def criar_banco():
         "juliana.lima@aluno.ufabc.edu.br",
         "TDB2ESMA002-23SA",
         "Engenharia de Gestão",
-        "trancado",
-        "",
+        "ativo",
+        "catraca_principal,biblioteca,refeitorio",
         "ESTUDANTE",
         "graduacao",
         "2027-03-31",
         "",
+        "2024.2",
     ))
 
     cur.executemany(
-        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         alunos_db,
     )
 
