@@ -1,10 +1,9 @@
 """
-Cria o banco de dados SQLite da "instituição" (instituicao.db) a partir da planilha
-banco_dados_carteirinha.xlsx (aba 'Discentes'), mantendo o RA (`token`) como chave
-institucional no legado e associando `uid_carteirinha` + `codigo_hce` para uso na
-catraca e na carteirinha digital.
+Cria o banco de dados SQLite do sistema legado (`instituicao.db`), com usuários
+cadastrados, cargos simulados (incluindo Usuário Master) e associação de UID/HCE
+para liberação da catraca.
 
-Rode uma vez (ou sempre que quiser resetar o banco):
+Rode manualmente se quiser resetar o banco:
     python3 seed_db.py
 """
 
@@ -37,7 +36,6 @@ def gerar_codigo_hce(uid: str) -> str:
 
 
 def inferir_entrada(ra: str) -> str:
-    # Ex: 11202320826 -> ano 2023 quadrimestre 2 -> 2023.2
     if len(ra) >= 7 and ra[2:6].isdigit():
         return f"{ra[2:6]}.{ra[6] if ra[6] in '123' else '2'}"
     return "2024.2"
@@ -91,7 +89,8 @@ def criar_banco():
             nivel TEXT NOT NULL DEFAULT 'graduacao',
             validade TEXT NOT NULL DEFAULT '2027-03-31',
             foto_url TEXT NOT NULL DEFAULT '',
-            entrada TEXT NOT NULL DEFAULT '2023.2'
+            entrada TEXT NOT NULL DEFAULT '2023.2',
+            cargo TEXT NOT NULL DEFAULT 'Estudante'
         )
     """)
 
@@ -105,9 +104,28 @@ def criar_banco():
         )
     """)
 
-    registros = carregar_da_planilha()
-    alunos_db = []
+    alunos_db = [
+        (
+            "MASTER-001",
+            "UID-MASTER-01",
+            "TOKEN_MASTER_01",
+            "ADMINISTRADOR MASTER (NTI)",
+            "000.000.000-01",
+            "master.nti@ufabc.edu.br",
+            "NTI-ADMIN",
+            "Núcleo de Tecnologia da Informação",
+            "ativo",
+            "catraca_principal,biblioteca,refeitorio",
+            "MASTER ADMIN",
+            "master",
+            "2029-12-31",
+            "",
+            "2020.1",
+            "Usuário Master",
+        )
+    ]
 
+    registros = carregar_da_planilha()
     for idx, (ra, nome, curso, turma, status, uid) in enumerate(registros, start=1):
         primeiro_nome = nome.split()[0].lower()
         ultimo_nome = nome.split()[-1].lower()
@@ -131,28 +149,47 @@ def criar_banco():
             "2027-03-31",
             "",
             inferir_entrada(ra),
+            "Estudante",
         ))
 
-    alunos_db.append((
-        "11202488888",
-        None,
-        None,
-        "JULIANA FERREIRA LIMA",
-        "109.209.309-19",
-        "juliana.lima@aluno.ufabc.edu.br",
-        "TDB2ESMA002-23SA",
-        "Engenharia de Gestão",
-        "ativo",
-        "catraca_principal,biblioteca,refeitorio",
-        "ESTUDANTE",
-        "graduacao",
-        "2027-03-31",
-        "",
-        "2024.2",
-    ))
+    extras = [
+        (
+            "22301190044", "UID-POS-01", "TOKEN_POS_001",
+            "RENATA ALVES SOUZA", "222.333.444-07",
+            "renata.souza@ufabc.edu.br", "POS-COMP",
+            "Mestrado em Ciência da Computação", "ativo",
+            "catraca_principal,biblioteca,refeitorio",
+            "PÓS-GRADUAÇÃO", "pos", "2027-03-31", "", "2025.1", "Pós-graduação",
+        ),
+        (
+            "FUNC-00231", "UID-FUNC-01", "TOKEN_FUNC_001",
+            "MARCOS PEREIRA LIMA", "333.444.555-08",
+            "marcos.lima@ufabc.edu.br", "PROGRAD-SEC",
+            "Pró-Reitoria de Graduação · Secretaria", "ativo",
+            "catraca_principal,biblioteca,refeitorio",
+            "FUNCIONÁRIO", "funcionario", "2028-12-31", "", "2021.2", "Técnico Administrativo",
+        ),
+        (
+            "DOC-00412", "UID-DOC-01", "TOKEN_DOC_001",
+            "PROF. CARLOS EDUARDO MENDES", "444.555.666-09",
+            "carlos.mendes@ufabc.edu.br", "CMCC",
+            "Centro de Matemática, Computação e Cognição", "ativo",
+            "catraca_principal,biblioteca,refeitorio",
+            "DOCENTE", "funcionario", "2028-12-31", "", "2019.1", "Docente",
+        ),
+        (
+            "11202488888", None, None,
+            "JULIANA FERREIRA LIMA", "555.666.777-10",
+            "juliana.lima@aluno.ufabc.edu.br", "TDB2ESMA002-23SA",
+            "Engenharia de Gestão", "ativo",
+            "catraca_principal,biblioteca,refeitorio",
+            "ESTUDANTE", "graduacao", "2027-03-31", "", "2024.2", "Estudante",
+        ),
+    ]
+    alunos_db.extend(extras)
 
     cur.executemany(
-        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         alunos_db,
     )
 
@@ -163,7 +200,7 @@ def criar_banco():
 
     conn.commit()
     conn.close()
-    print(f"Banco SQLite criado em {DB_PATH} com {len(alunos_db)} alunos.")
+    print(f"Banco SQLite criado em {DB_PATH} com {len(alunos_db)} usuários.")
 
 
 if __name__ == "__main__":

@@ -1,19 +1,16 @@
 """
-SISTEMA LEGADO (UFABC - SIGAA / UniGestão Backend) — sistema institucional da universidade.
+SISTEMA LEGADO (UFABC - SIGAA ADMIN) — Portal de Administração Institucional.
 Serviço no Render: https://legacy-system-cyc5.onrender.com
 
 Expõe:
-  1. GET / e GET /admin           -> Portal administrativo com visual oficial do SIGAA,
-                                     banco SQLite alterável (`instituicao.db`), scanner NFC
-                                     pelo celular e emissão/cópia para a Wallet do usuário.
-  2. GET /validar?id=X&recurso=Y  -> ÚNICA rota chamada pelo Broker.
-                                     Aceita SOMENTE `uid_carteirinha` ou `codigo_hce`
-                                     (recusa RA diretamente para proteger o aluno).
-  3. POST /vincular               -> Compatível com o App Android (`carterinha_123_(1).apk`)
-                                     e com o Wally Mobile Wallet.
-  4. POST /api/wallet/associar-ra -> Permite ao usuário da Wallet associar um UID lido via NFC
-                                     ao seu RA no banco legado e emitir a carteirinha.
-  5. /api/admin/* e /interno/*    -> CRUD completo do banco legado e logs do scanner NFC.
+  1. GET / e GET /admin           -> Sistema de Administrador com visual UFABC-SIGAA,
+                                     usuários cadastrados, simulação de cargos e Usuário Master.
+  2. GET /backlog                 -> Backlog técnico (Credenciais UID/HCE, Histórico de
+                                     Acessos do Broker e Cadastro/Associação de UID via NFC).
+  3. GET /validar?id=X&recurso=Y  -> Rota mínima do Broker (valida SOMENTE por UID / código HCE).
+  4. POST /vincular               -> Compatível com o App Android e a Wallet do usuário
+                                     (apenas lê o UID e associa ao registro já existente no banco).
+  5. /api/admin/* e /interno/*    -> CRUD completo do banco alterável (`instituicao.db`).
 """
 
 import base64
@@ -177,14 +174,24 @@ WALLY_LOGO_B64 = (
     "/+y5P5X9/33+/e3P/wB5++M9q83gAAAAAElFTkSuQmCC"
 )
 
+CARGO_CONFIG = {
+    "Usuário Master": ("master", "MASTER ADMIN"),
+    "Administrador TI": ("master", "ADMIN TI"),
+    "Docente": ("funcionario", "DOCENTE"),
+    "Técnico Administrativo": ("funcionario", "FUNCIONÁRIO"),
+    "Pós-graduação": ("pos", "PÓS-GRADUAÇÃO"),
+    "Estudante": ("graduacao", "ESTUDANTE"),
+}
+
 NIVEL_CORES = {
+    "master": ("#1E1B4B", "#FDE047", "MASTER ADMIN"),
     "graduacao": ("#EEB90E", "#14532D", "ESTUDANTE"),
     "pos": ("#1F6FA8", "#FFFFFF", "PÓS-GRADUAÇÃO"),
     "funcionario": ("#1F5C3F", "#D9F2E4", "FUNCIONÁRIO"),
 }
 
 BROKER_PUBLIC_URL = os.environ.get("BROKER_PUBLIC_URL", "https://wally-5yxw.onrender.com").rstrip("/")
-WALLET_PUBLIC_URL = os.environ.get("WALLET_PUBLIC_URL", "https://wally.onrender.com").rstrip("/")
+WALLET_PUBLIC_URL = os.environ.get("WALLET_PUBLIC_URL", "https://wally-pvi3.onrender.com").rstrip("/")
 
 
 def garantir_diretorios_e_logo():
@@ -211,6 +218,7 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
         ("validade", "TEXT NOT NULL DEFAULT '2027-03-31'"),
         ("foto_url", "TEXT NOT NULL DEFAULT ''"),
         ("entrada", "TEXT NOT NULL DEFAULT '2023.2'"),
+        ("cargo", "TEXT NOT NULL DEFAULT 'Estudante'"),
     ]
     for nome_col, definicao in alteracoes:
         if nome_col not in cols:
@@ -225,6 +233,26 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
             ultimo_registro TEXT NOT NULL
         )
     """)
+
+    # Garante existência do Usuário Master na base
+    if not cur.execute("SELECT 1 FROM alunos WHERE token = 'MASTER-001'").fetchone():
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO alunos (
+                token, uid_carteirinha, codigo_hce, nome, cpf, email, turma,
+                curso, status, recursos_autorizados, titulo, nivel, validade,
+                foto_url, entrada, cargo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "MASTER-001", "UID-MASTER-01", "TOKEN_MASTER_01",
+                "ADMINISTRADOR MASTER (NTI)", "000.000.000-01",
+                "master.nti@ufabc.edu.br", "NTI-ADMIN",
+                "Núcleo de Tecnologia da Informação", "ativo",
+                "catraca_principal,biblioteca,refeitorio", "MASTER ADMIN",
+                "master", "2029-12-31", "", "2020.1", "Usuário Master",
+            ),
+        )
 
     rows = cur.execute("SELECT token, uid_carteirinha, codigo_hce FROM alunos").fetchall()
     for token, uid_cart, hce in rows:
@@ -263,7 +291,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="UFABC - SIGAA · Sistema Legado & Admin Wally", lifespan=lifespan)
+app = FastAPI(title="UFABC - SIGAA ADMIN · Sistema Legado", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -314,15 +342,20 @@ def buscar_por_uid_ou_hce(conn: sqlite3.Connection, identificador: str) -> Optio
     ).fetchone()
 
 
-def inferir_nivel(titulo: str, nivel_informado: str = "") -> str:
+def inferir_nivel_e_titulo(cargo: str = "", titulo: str = "", nivel_informado: str = "") -> tuple[str, str]:
+    if cargo in CARGO_CONFIG:
+        niv, tit = CARGO_CONFIG[cargo]
+        return niv, (titulo or tit)
     if nivel_informado in NIVEL_CORES:
-        return nivel_informado
-    t = (titulo or "").upper()
-    if "FUNC" in t or "SERVIDOR" in t or "PROFESSOR" in t or "TÉCNICO" in t:
-        return "funcionario"
-    if "PÓS" in t or "POS" in t or "MESTRADO" in t or "DOUTORADO" in t:
-        return "pos"
-    return "graduacao"
+        return nivel_informado, (titulo or NIVEL_CORES[nivel_informado][2])
+    t = f"{cargo} {titulo}".upper()
+    if "MASTER" in t or "ADMIN" in t:
+        return "master", (titulo or "MASTER ADMIN")
+    if "DOCENTE" in t or "FUNC" in t or "TÉCNICO" in t or "SERVIDOR" in t:
+        return "funcionario", (titulo or "FUNCIONÁRIO")
+    if "PÓS" in t or "POS" in t or "MESTRADO" in t:
+        return "pos", (titulo or "PÓS-GRADUAÇÃO")
+    return "graduacao", (titulo or "ESTUDANTE")
 
 
 def absoluto_url(request: Request, caminho: str) -> str:
@@ -336,8 +369,9 @@ def absoluto_url(request: Request, caminho: str) -> str:
 
 def serializar_aluno(row: sqlite3.Row, request: Optional[Request] = None) -> dict:
     d = dict(row)
-    nivel = inferir_nivel(d.get("titulo", ""), d.get("nivel", ""))
-    cor_fundo, cor_texto, titulo_padrao = NIVEL_CORES[nivel]
+    cargo = d.get("cargo") or "Estudante"
+    nivel, titulo_final = inferir_nivel_e_titulo(cargo, d.get("titulo", ""), d.get("nivel", ""))
+    cor_fundo, cor_texto, _ = NIVEL_CORES[nivel]
     foto = d.get("foto_url") or ""
     logo = "/fotos/wally_logo.png"
     if request is not None:
@@ -345,8 +379,9 @@ def serializar_aluno(row: sqlite3.Row, request: Optional[Request] = None) -> dic
         logo = absoluto_url(request, logo)
     d["ra"] = d.get("token")
     d["uid_fisico"] = d.get("uid_carteirinha")
+    d["cargo"] = cargo
     d["nivel"] = nivel
-    d["titulo"] = d.get("titulo") or titulo_padrao
+    d["titulo"] = titulo_final
     d["entrada"] = d.get("entrada") or "2023.2"
     d["cor_fundo"] = cor_fundo
     d["cor_texto"] = cor_texto
@@ -364,6 +399,7 @@ def resposta_vincular(aluno: sqlite3.Row, request: Request) -> dict:
         "nome": dados["nome"],
         "matricula": dados["token"],
         "ra": dados["token"],
+        "cargo": dados["cargo"],
         "curso": dados["curso"],
         "turma": dados["turma"],
         "nivel": dados["nivel"],
@@ -401,14 +437,13 @@ class StatusUpdate(BaseModel):
     status: str
 
 
+class CargoUpdate(BaseModel):
+    cargo: str
+
+
 class VincularRequest(BaseModel):
     uid_fisico: Optional[str] = None
     uid: Optional[str] = None
-
-
-class WalletAssociarRaRequest(BaseModel):
-    ra: str
-    uid_fisico: str
 
 
 class AssociarUidRequest(BaseModel):
@@ -425,20 +460,6 @@ class DesvincularUidRequest(BaseModel):
 class ScannerUidRequest(BaseModel):
     uid: str
     origem: str = "Scanner NFC Celular"
-
-
-class AlunoEditRequest(BaseModel):
-    nome: Optional[str] = None
-    curso: Optional[str] = None
-    turma: Optional[str] = None
-    email: Optional[str] = None
-    nivel: Optional[str] = None
-    titulo: Optional[str] = None
-    status: Optional[str] = None
-    entrada: Optional[str] = None
-    validade: Optional[str] = None
-    uid_carteirinha: Optional[str] = None
-    codigo_hce: Optional[str] = None
 
 
 # --- 1. Rota mínima para o Broker (somente UID / HCE, nunca RA) ---
@@ -466,34 +487,30 @@ def validar(
         conn.close()
 
 
-# --- 2. Rotas para o App Android e Wally Mobile Wallet ---
+# --- 2. Rota para a Wallet (apenas lê a carteirinha e associa ao que já está no banco) ---
 
 @app.post("/vincular")
 def vincular_carteirinha(payload: VincularRequest, request: Request):
     uid = normalizar_uid(payload.uid_fisico or payload.uid)
     if not uid:
-        return {"autorizado": False, "erro": "Informe o UID físico do cartão."}
+        return {"autorizado": False, "erro": "Aproxime a carteirinha física para ler."}
 
     conn = get_conn()
     try:
         aluno = buscar_por_uid_ou_hce(conn, uid)
         if aluno is None:
-            registrar_cartao_invalido(conn, uid, "Wallet / App")
+            registrar_cartao_invalido(conn, uid, "Leitura Wallet / App")
             return {
                 "autorizado": False,
-                "nao_associado": True,
-                "uid_fisico": uid,
-                "erro": f"UID {uid} ainda não está associado a nenhum discente no SIGAA.",
+                "erro": "Carteirinha ainda não cadastrada na base da instituição. Solicite o cadastro no Backlog/Admin.",
             }
 
         status = (aluno["status"] or "").lower()
         if status != "ativo":
             return {
                 "autorizado": False,
-                "erro": f"Vínculo bloqueado no SIGAA (status: {status.upper()}).",
+                "erro": f"Vínculo bloqueado no sistema institucional (status: {status.upper()}).",
                 "status": status,
-                "nome": aluno["nome"],
-                "matricula": aluno["token"],
             }
 
         if not aluno["codigo_hce"]:
@@ -507,48 +524,7 @@ def vincular_carteirinha(payload: VincularRequest, request: Request):
         conn.close()
 
 
-@app.post("/api/wallet/associar-ra")
-def wallet_associar_ra(payload: WalletAssociarRaRequest, request: Request):
-    """
-    Permite ao aluno, direto pela Wallet no celular, ler uma tag NFC física
-    e associar esse UID ao seu RA existente no banco legado do SIGAA.
-    """
-    ra = payload.ra.strip()
-    uid = normalizar_uid(payload.uid_fisico)
-    if not ra or not uid:
-        return {"autorizado": False, "erro": "Informe seu RA e aproxime/digite o UID do cartão."}
-
-    conn = get_conn()
-    try:
-        aluno = conn.execute("SELECT * FROM alunos WHERE token = ?", (ra,)).fetchone()
-        if not aluno:
-            return {"autorizado": False, "erro": f"RA {ra} não encontrado no sistema legado (SIGAA)."}
-
-        if (aluno["status"] or "").lower() != "ativo":
-            return {"autorizado": False, "erro": f"Seu vínculo no SIGAA está '{aluno['status'].upper()}'. Procure a secretaria."}
-
-        conflito = conn.execute(
-            "SELECT token, nome FROM alunos WHERE UPPER(uid_carteirinha) = ? AND token != ?",
-            (uid, ra),
-        ).fetchone()
-        if conflito:
-            return {"autorizado": False, "erro": f"Este cartão ({uid}) já pertence a outro discente."}
-
-        hce = gerar_codigo_hce(uid)
-        conn.execute(
-            "UPDATE alunos SET uid_carteirinha = ?, codigo_hce = ? WHERE token = ?",
-            (uid, hce, ra),
-        )
-        limpar_cartao_invalido(conn, uid)
-        conn.commit()
-
-        atualizado = conn.execute("SELECT * FROM alunos WHERE token = ?", (ra,)).fetchone()
-        return resposta_vincular(atualizado, request)
-    finally:
-        conn.close()
-
-
-# --- 3. Rotas internas do sistema legado ---
+# --- 3. Rotas internas ---
 
 @app.get("/interno/alunos")
 def listar_alunos(request: Request):
@@ -573,7 +549,7 @@ def visao_interna(id: str = Query(...)):
             (norm, norm, norm),
         ).fetchone()
         if row is None:
-            raise HTTPException(status_code=404, detail="Aluno não encontrado")
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
         return dict(row)
     finally:
         conn.close()
@@ -596,13 +572,31 @@ def atualizar_status(token: str, body: StatusUpdate):
         )
         conn.commit()
         if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Aluno não encontrado")
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
         return {"token": token, "status": novo_status, "acesso_liberado": novo_status == "ativo"}
     finally:
         conn.close()
 
 
-# --- 4. Rotas Admin / Banco Alterável / Scanner NFC ---
+@app.patch("/api/admin/aluno/{ra}/cargo")
+def atualizar_cargo(ra: str, body: CargoUpdate):
+    cargo = body.cargo.strip()
+    nivel, titulo = inferir_nivel_e_titulo(cargo, "", "")
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE alunos SET cargo = ?, nivel = ?, titulo = ? WHERE token = ?",
+            (cargo, nivel, titulo, ra.strip()),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        return {"ok": True, "ra": ra, "cargo": cargo, "nivel": nivel, "titulo": titulo}
+    finally:
+        conn.close()
+
+
+# --- 4. Rotas Admin & Backlog (Banco alterável + Scanner NFC) ---
 
 @app.get("/api/admin/painel")
 def api_admin_painel(request: Request):
@@ -610,7 +604,7 @@ def api_admin_painel(request: Request):
     try:
         alunos = conn.execute("SELECT * FROM alunos ORDER BY rowid ASC").fetchall()
         invalidos = conn.execute(
-            "SELECT * FROM cartoes_invalidos ORDER BY ultimo_registro DESC LIMIT 25"
+            "SELECT * FROM cartoes_invalidos ORDER BY ultimo_registro DESC LIMIT 30"
         ).fetchall()
         return {
             "alunos": [serializar_aluno(a, request) for a in alunos],
@@ -622,7 +616,6 @@ def api_admin_painel(request: Request):
 
 @app.post("/api/admin/scanner")
 def api_registrar_scanner(payload: ScannerUidRequest, request: Request):
-    """Recebe uma leitura de scanner NFC do celular e disponibiliza no painel SIGAA."""
     uid = normalizar_uid(payload.uid)
     if not uid:
         raise HTTPException(status_code=400, detail="UID inválido.")
@@ -642,14 +635,14 @@ def api_associar_uid(payload: AssociarUidRequest, request: Request):
     ra = payload.ra.strip()
     uid = normalizar_uid(payload.uid_fisico)
     if not ra or not uid:
-        raise HTTPException(status_code=400, detail="RA e UID físico são obrigatórios.")
+        raise HTTPException(status_code=400, detail="Matrícula/RA e UID físico são obrigatórios.")
     codigo_hce = normalizar_uid(payload.codigo_hce) if payload.codigo_hce else gerar_codigo_hce(uid)
 
     conn = get_conn()
     try:
         aluno = conn.execute("SELECT * FROM alunos WHERE token = ?", (ra,)).fetchone()
         if not aluno:
-            raise HTTPException(status_code=404, detail=f"Aluno com RA {ra} não encontrado.")
+            raise HTTPException(status_code=404, detail=f"Usuário {ra} não encontrado.")
 
         conflito = conn.execute(
             "SELECT token, nome FROM alunos WHERE (UPPER(uid_carteirinha) = ? OR UPPER(codigo_hce) = ?) AND token != ?",
@@ -658,7 +651,7 @@ def api_associar_uid(payload: AssociarUidRequest, request: Request):
         if conflito:
             raise HTTPException(
                 status_code=409,
-                detail=f"UID/HCE já associado a {conflito['nome']} (RA {conflito['token']}).",
+                detail=f"UID/HCE já associado a {conflito['nome']} ({conflito['token']}).",
             )
 
         novo_status = (payload.status or aluno["status"] or "ativo").strip().lower()
@@ -684,71 +677,6 @@ def api_associar_uid(payload: AssociarUidRequest, request: Request):
         conn.close()
 
 
-@app.put("/api/admin/aluno/{ra}")
-def api_editar_aluno(ra: str, payload: AlunoEditRequest, request: Request):
-    """Permite editar livremente os dados do aluno no banco legado."""
-    ra_limpo = ra.strip()
-    conn = get_conn()
-    try:
-        atual = conn.execute("SELECT * FROM alunos WHERE token = ?", (ra_limpo,)).fetchone()
-        if not atual:
-            raise HTTPException(status_code=404, detail="Aluno não encontrado.")
-
-        novo_uid = normalizar_uid(payload.uid_carteirinha) if payload.uid_carteirinha is not None else atual["uid_carteirinha"]
-        if novo_uid == "":
-            novo_uid = None
-        novo_hce = normalizar_uid(payload.codigo_hce) if payload.codigo_hce is not None else atual["codigo_hce"]
-        if novo_uid and not novo_hce:
-            novo_hce = gerar_codigo_hce(novo_uid)
-        if novo_uid is None:
-            novo_hce = None
-
-        if novo_uid:
-            conflito = conn.execute(
-                "SELECT token, nome FROM alunos WHERE UPPER(uid_carteirinha) = ? AND token != ?",
-                (novo_uid, ra_limpo),
-            ).fetchone()
-            if conflito:
-                raise HTTPException(status_code=409, detail=f"UID já pertence a {conflito['nome']}.")
-
-        novo_status = (payload.status or atual["status"] or "ativo").strip().lower()
-        recursos = "catraca_principal,biblioteca,refeitorio" if novo_status == "ativo" else ""
-        novo_titulo = (payload.titulo or atual["titulo"] or "ESTUDANTE").strip().upper()
-        novo_nivel = inferir_nivel(novo_titulo, payload.nivel or atual["nivel"] or "")
-
-        conn.execute(
-            """
-            UPDATE alunos
-            SET nome = ?, curso = ?, turma = ?, email = ?, nivel = ?, titulo = ?,
-                status = ?, recursos_autorizados = ?, entrada = ?, validade = ?,
-                uid_carteirinha = ?, codigo_hce = ?
-            WHERE token = ?
-            """,
-            (
-                (payload.nome or atual["nome"]).strip().upper(),
-                (payload.curso or atual["curso"]).strip(),
-                (payload.turma or atual["turma"]).strip(),
-                (payload.email or atual["email"]).strip(),
-                novo_nivel,
-                novo_titulo,
-                novo_status,
-                recursos,
-                (payload.entrada or atual["entrada"] or "2023.2").strip(),
-                (payload.validade or atual["validade"] or "2027-03-31").strip(),
-                novo_uid,
-                novo_hce,
-                ra_limpo,
-            ),
-        )
-        if novo_uid:
-            limpar_cartao_invalido(conn, novo_uid)
-        conn.commit()
-        atualizado = conn.execute("SELECT * FROM alunos WHERE token = ?", (ra_limpo,)).fetchone()
-        return {"ok": True, "aluno": serializar_aluno(atualizado, request)}
-    finally:
-        conn.close()
-
-
 @app.post("/api/admin/desvincular-uid")
 def api_desvincular_uid(payload: DesvincularUidRequest):
     ra = payload.ra.strip()
@@ -760,7 +688,7 @@ def api_desvincular_uid(payload: DesvincularUidRequest):
         )
         conn.commit()
         if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Aluno não encontrado.")
+            raise HTTPException(status_code=404, detail="Usuário não encontrado.")
         return {"ok": True, "ra": ra}
     finally:
         conn.close()
@@ -768,12 +696,14 @@ def api_desvincular_uid(payload: DesvincularUidRequest):
 
 @app.delete("/api/admin/aluno/{ra}")
 def api_remover_aluno(ra: str):
+    if ra.strip() == "MASTER-001":
+        raise HTTPException(status_code=400, detail="O Usuário Master principal não pode ser excluído.")
     conn = get_conn()
     try:
         cur = conn.execute("DELETE FROM alunos WHERE token = ?", (ra.strip(),))
         conn.commit()
         if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Aluno não encontrado.")
+            raise HTTPException(status_code=404, detail="Usuário não encontrado.")
         return {"ok": True, "ra": ra}
     finally:
         conn.close()
@@ -791,7 +721,8 @@ async def admin_adicionar(
     request: Request,
     uid: str = Form(""),
     nome: str = Form(...),
-    titulo: str = Form("ESTUDANTE"),
+    cargo: str = Form("Estudante"),
+    titulo: str = Form(""),
     curso: str = Form("CIÊNCIA E TECNOLOGIA/PROGRAD"),
     matricula: str = Form(""),
     codigo_hce: str = Form(""),
@@ -803,13 +734,13 @@ async def admin_adicionar(
 ):
     uid_norm = normalizar_uid(uid) or None
     nome_norm = nome.strip().upper()
-    ra = matricula.strip() or f"EXT-{uid_norm or uuid.uuid4().hex[:6].upper()}"
+    ra = matricula.strip() or f"USR-{uid_norm or uuid.uuid4().hex[:6].upper()}"
     hce_norm = (
         normalizar_uid(codigo_hce)
         if codigo_hce.strip()
         else (gerar_codigo_hce(uid_norm) if uid_norm else None)
     )
-    nivel_final = inferir_nivel(titulo, nivel)
+    nivel_final, titulo_final = inferir_nivel_e_titulo(cargo, titulo.strip().upper(), nivel)
     status_final = status.strip().lower() if status.strip().lower() in {"ativo", "inadimplente", "trancado"} else "ativo"
     foto_salva = await salvar_foto_upload(foto, ra)
 
@@ -830,42 +761,43 @@ async def admin_adicionar(
         recursos = "catraca_principal,biblioteca,refeitorio" if status_final == "ativo" else ""
         if existente_ra:
             foto_final = foto_salva or existente_ra["foto_url"]
+            uid_final = uid_norm if uid_norm is not None else existente_ra["uid_carteirinha"]
+            hce_final = hce_norm if hce_norm is not None else existente_ra["codigo_hce"]
             conn.execute(
                 """
                 UPDATE alunos
                 SET uid_carteirinha = ?, codigo_hce = ?, nome = ?, curso = ?, turma = ?,
                     entrada = ?, status = ?, recursos_autorizados = ?, titulo = ?,
-                    nivel = ?, foto_url = ?
+                    nivel = ?, foto_url = ?, cargo = ?
                 WHERE token = ?
                 """,
                 (
-                    uid_norm, hce_norm, nome_norm,
+                    uid_final, hce_final, nome_norm,
                     curso.strip() or existente_ra["curso"],
                     turma.strip() or existente_ra["turma"],
                     entrada.strip() or existente_ra["entrada"],
-                    status_final, recursos,
-                    titulo.strip().upper() or existente_ra["titulo"],
-                    nivel_final, foto_final, ra,
+                    status_final, recursos, titulo_final,
+                    nivel_final, foto_final, cargo.strip() or existente_ra["cargo"], ra,
                 ),
             )
         else:
-            primeiro = nome_norm.split()[0].lower() if nome_norm else "aluno"
+            primeiro = nome_norm.split()[0].lower() if nome_norm else "usuario"
             conn.execute(
                 """
                 INSERT INTO alunos (
                     token, uid_carteirinha, codigo_hce, nome, cpf, email, turma,
                     curso, status, recursos_autorizados, titulo, nivel, validade,
-                    foto_url, entrada
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    foto_url, entrada, cargo
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ra, uid_norm, hce_norm, nome_norm, "000.000.000-00",
-                    f"{primeiro}.{ra.lower()}@aluno.ufabc.edu.br",
+                    f"{primeiro}.{ra.lower()}@ufabc.edu.br",
                     turma.strip() or "TDB2ESMA002-23SA",
                     curso.strip() or "CIÊNCIA E TECNOLOGIA/PROGRAD",
-                    status_final, recursos, titulo.strip().upper() or "ESTUDANTE",
+                    status_final, recursos, titulo_final,
                     nivel_final, "2027-03-31", foto_salva,
-                    entrada.strip() or "2023.2",
+                    entrada.strip() or "2023.2", cargo.strip() or "Estudante",
                 ),
             )
 
@@ -893,471 +825,157 @@ def admin_remover_por_uid(uid: str, request: Request):
         conn.commit()
         if "application/json" in (request.headers.get("accept") or ""):
             return JSONResponse({"ok": True, "uid": uid_norm})
-        return RedirectResponse(url="/admin", status_code=303)
+        return RedirectResponse(url="/backlog", status_code=303)
     finally:
         conn.close()
 
 
-# --- 5. Portal SIGAA Oficial (Visual UFABC-SIGAA + Scanner NFC + Banco Alterável) ---
+# --- 5. Interface SIGAA Administrador (`/`, `/admin`) e Backlog (`/backlog`) ---
 
-def render_sigaa_html() -> str:
+SIGAA_CSS = """
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F3F4F6; color: #222; font-family: Verdana, Arial, Helvetica, sans-serif; font-size: 11px; }
+  a { color: #003399; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .sigaa-shell { max-width: 1100px; margin: 0 auto; background: #FFF; border-left: 1px solid #C8D2E3; border-right: 1px solid #C8D2E3; min-height: 100vh; }
+  .sigaa-topbar {
+    background: linear-gradient(180deg, #404E82 0%, #2F3C6E 100%);
+    color: #FFF; padding: 6px 12px; display: flex; justify-content: space-between;
+    align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid #D9B343;
+  }
+  .sigaa-topbar .brand { font-size: 12px; font-weight: bold; }
+  .sigaa-topbar .brand .gold { color: #F5C542; }
+  .sigaa-topbar .tools { font-size: 10.5px; color: #E5E9F5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sigaa-subbar {
+    background: #C4D2EB; border-bottom: 1px solid #9EB2D6; padding: 7px 12px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  }
+  .master-badge { display: inline-block; background: #1E1B4B; color: #FDE047; font-weight: bold; font-size: 10px; padding: 2px 7px; border-radius: 3px; margin-right: 6px; }
+  .sigaa-modules { background: #EFF3FA; border-bottom: 1px solid #B9C7DF; padding: 5px 10px; display: flex; flex-wrap: wrap; gap: 5px; }
+  .mod-link { background: transparent; border: 1px solid transparent; padding: 4px 9px; font-size: 11px; font-weight: bold; color: #294170; border-radius: 3px; display: inline-block; }
+  .mod-link:hover, .mod-link.active { background: #FFF; border-color: #9FB2D3; color: #002D72; text-decoration: none; }
+  .sigaa-body { display: grid; grid-template-columns: minmax(0, 1fr) 265px; gap: 14px; padding: 12px; }
+  @media (max-width: 840px) { .sigaa-body { grid-template-columns: 1fr; } }
+  .sigaa-box { border: 1px solid #C8D3E6; background: #FFF; margin-bottom: 12px; }
+  .sigaa-box-hd {
+    background: linear-gradient(180deg, #D9E4F5 0%, #C4D4EE 100%);
+    color: #274073; font-weight: bold; font-size: 11.5px; padding: 5px 8px;
+    border-bottom: 1px solid #B0C1DF; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  .sigaa-box-bd { padding: 9px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .kpi { background: #F5F8FD; border: 1px solid #C8D3E6; padding: 8px; }
+  .kpi b { display: block; font-size: 18px; color: #274073; }
+  .kpi span { font-size: 10px; color: #556; }
+  table.sigaa-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  table.sigaa-table th { background: #D8E2F3; color: #223866; text-align: left; padding: 5px 6px; border-bottom: 1px solid #B5C5E0; }
+  table.sigaa-table td { padding: 5px 6px; border-bottom: 1px solid #E3E8F2; vertical-align: middle; }
+  table.sigaa-table tr:nth-child(even) td { background: #F4F7FC; }
+  table.sigaa-table tr.selected td { background: #FFF8DC !important; }
+  .sigaa-sidebar { background: #E4ECF7; border: 1px solid #C2D0E8; padding: 8px; }
+  .sigaa-side-links { background: #EFF4FB; border: 1px solid #CBD7EB; padding: 7px 8px; margin-bottom: 8px; display: grid; gap: 5px; text-align: right; }
+  .sigaa-side-links a { font-weight: bold; color: #1E3E7A; }
+  .dados-inst { background: #FFF; border: 1px solid #C8D3E6; padding: 8px; }
+  .dados-inst h4 { margin: 0 0 6px; text-align: center; color: #2A4375; border-bottom: 1px solid #D5E0F0; padding-bottom: 4px; font-size: 11.5px; }
+  .dados-grid { display: grid; grid-template-columns: 74px 1fr; gap: 4px 6px; font-size: 10.5px; }
+  .dados-grid .k { font-weight: bold; color: #333; }
+  .sigaa-photo { width: 76px; height: 92px; margin: 0 auto 8px; background: #DCE4F2; border: 1px solid #AAB8D0; display: flex; align-items: center; justify-content: center; overflow: hidden; color: #556; font-size: 10px; }
+  .sigaa-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px; }
+  label.fld { display: flex; flex-direction: column; gap: 3px; font-weight: bold; color: #2B4270; font-size: 10.5px; }
+  input.s-in, select.s-in { padding: 6px 8px; border: 1px solid #9EB2D3; border-radius: 3px; font-family: inherit; font-size: 11px; background: #FFF; }
+  .btn-sigaa { background: linear-gradient(180deg, #4E67A3 0%, #374B7D 100%); color: #FFF; border: 1px solid #2A3B63; padding: 6px 11px; border-radius: 3px; font-family: inherit; font-size: 11px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .btn-sigaa:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-sigaa.light { background: #EFF3FA; color: #1B3B7A; border-color: #9FB2D3; }
+  .btn-sigaa.warn { background: linear-gradient(180deg, #C74B3F 0%, #9E3026 100%); border-color: #7A2118; }
+  .btn-sigaa.nfc { background: linear-gradient(180deg, #1E7E54 0%, #135D3C 100%); border-color: #0E472D; padding: 8px 13px; }
+  .pill-st { display: inline-block; padding: 2px 7px; border-radius: 99px; font-weight: bold; font-size: 10px; }
+  .pill-st.ativo { background: #DDF3EE; color: #0B5149; }
+  .pill-st.inadimplente { background: #FFF3CD; color: #7C5200; }
+  .pill-st.trancado { background: #FBE4DC; color: #8A2F12; }
+  .pill-cargo { display: inline-block; padding: 2px 7px; border-radius: 3px; font-weight: bold; font-size: 10px; background: #E4ECF7; color: #1B3B7A; }
+  .pill-cargo.master { background: #1E1B4B; color: #FDE047; }
+  .chip-uid { background: #FFF3D6; border: 1px solid #D9B343; color: #5C3D00; padding: 4px 9px; border-radius: 99px; font-weight: bold; font-size: 11px; cursor: pointer; margin: 2px 4px 2px 0; }
+  #sigaa-alert { display: none; padding: 8px 10px; margin-bottom: 10px; border: 1px solid #96B5E3; background: #EBF3FF; color: #163A70; font-weight: bold; }
+  #sigaa-alert.show { display: block; }
+  code { font-family: Consolas, monospace; background: #EEF2F8; padding: 1px 4px; border-radius: 3px; }
+"""
+
+
+def render_sigaa_admin_html() -> str:
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UFABC - SIGAA - Sistema Integrado de Gestão de Atividades Acadêmicas</title>
-<style>
-  * {{ box-sizing: border-box; }}
-  body {{
-    margin: 0;
-    background: #F3F4F6;
-    color: #222;
-    font-family: Verdana, Arial, Helvetica, sans-serif;
-    font-size: 11px;
-  }}
-  a {{ color: #003399; text-decoration: none; }}
-  a:hover {{ text-decoration: underline; }}
-  .sigaa-shell {{
-    max-width: 1060px;
-    margin: 0 auto;
-    background: #FFFFFF;
-    border-left: 1px solid #C8D2E3;
-    border-right: 1px solid #C8D2E3;
-    min-height: 100vh;
-  }}
-  /* Barra superior azul escura idêntica ao SIGAA */
-  .sigaa-topbar {{
-    background: linear-gradient(180deg, #404E82 0%, #2F3C6E 100%);
-    color: #FFFFFF;
-    padding: 5px 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    border-bottom: 2px solid #D9B343;
-  }}
-  .sigaa-topbar .brand {{ font-size: 12px; font-weight: bold; letter-spacing: 0.2px; }}
-  .sigaa-topbar .brand .gold {{ color: #F5C542; }}
-  .sigaa-topbar .tools {{ font-size: 10.5px; color: #E5E9F5; display: flex; gap: 10px; align-items: center; }}
-  .sigaa-topbar .tools a {{ color: #FFFFFF; font-weight: bold; }}
-
-  /* Sub-cabeçalho azul claro */
-  .sigaa-subbar {{
-    background: #C4D2EB;
-    border-bottom: 1px solid #9EB2D6;
-    padding: 6px 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-  }}
-  .sigaa-user-meta b {{ font-size: 11.5px; color: #1B2A4A; }}
-  .sigaa-user-meta .unit {{ font-size: 10.5px; color: #334; margin-top: 2px; }}
-  .sigaa-shortcuts {{
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    gap: 3px 14px;
-    font-size: 10.5px;
-  }}
-  .sigaa-shortcuts a, .sigaa-shortcuts button {{
-    background: none; border: 0; padding: 0; cursor: pointer;
-    color: #1B3B7A; font-family: inherit; font-size: 10.5px; text-align: left;
-  }}
-  .sigaa-shortcuts a:hover, .sigaa-shortcuts button:hover {{ text-decoration: underline; }}
-
-  /* Barra de módulos */
-  .sigaa-modules {{
-    background: #EFF3FA;
-    border-bottom: 1px solid #B9C7DF;
-    padding: 4px 10px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }}
-  .mod-btn {{
-    background: transparent;
-    border: 1px solid transparent;
-    padding: 4px 9px;
-    font-family: inherit;
-    font-size: 11px;
-    font-weight: bold;
-    color: #294170;
-    cursor: pointer;
-    border-radius: 3px;
-  }}
-  .mod-btn:hover, .mod-btn.active {{
-    background: #FFFFFF;
-    border-color: #9FB2D3;
-    color: #002D72;
-  }}
-
-  /* Corpo principal 2 colunas */
-  .sigaa-body {{
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 265px;
-    gap: 14px;
-    padding: 12px;
-  }}
-  @media (max-width: 820px) {{
-    .sigaa-body {{ grid-template-columns: 1fr; }}
-  }}
-  .sigaa-box {{
-    border: 1px solid #C8D3E6;
-    background: #FFFFFF;
-    margin-bottom: 12px;
-  }}
-  .sigaa-box-hd {{
-    background: linear-gradient(180deg, #D9E4F5 0%, #C4D4EE 100%);
-    color: #274073;
-    font-weight: bold;
-    font-size: 11.5px;
-    padding: 5px 8px;
-    border-bottom: 1px solid #B0C1DF;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }}
-  .sigaa-box-bd {{ padding: 8px; }}
-
-  /* Tabela padrão SIGAA */
-  table.sigaa-table {{
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 11px;
-  }}
-  table.sigaa-table th {{
-    background: #D8E2F3;
-    color: #223866;
-    text-align: left;
-    padding: 5px 6px;
-    border-bottom: 1px solid #B5C5E0;
-    font-weight: bold;
-  }}
-  table.sigaa-table td {{
-    padding: 5px 6px;
-    border-bottom: 1px solid #E3E8F2;
-    vertical-align: middle;
-  }}
-  table.sigaa-table tr:nth-child(even) td {{ background: #F4F7FC; }}
-  table.sigaa-table tr.selected td {{ background: #FFF8DC !important; }}
-
-  /* Painel direito (Perfil + Dados Institucionais) */
-  .sigaa-sidebar {{
-    background: #E4ECF7;
-    border: 1px solid #C2D0E8;
-    padding: 8px;
-  }}
-  .sigaa-side-links {{
-    background: #EFF4FB;
-    border: 1px solid #CBD7EB;
-    padding: 6px 8px;
-    margin-bottom: 8px;
-    display: grid;
-    gap: 5px;
-    text-align: right;
-  }}
-  .sigaa-side-links a {{ font-weight: bold; color: #1E3E7A; }}
-  .sigaa-profile-card {{
-    display: grid;
-    grid-template-columns: 1fr 78px;
-    gap: 8px;
-    align-items: start;
-    background: #FFFFFF;
-    border: 1px solid #C8D3E6;
-    padding: 8px;
-    margin-bottom: 8px;
-  }}
-  .sigaa-photo {{
-    width: 78px;
-    height: 96px;
-    background: #DCE4F2;
-    border: 1px solid #AAB8D0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    color: #556;
-    font-size: 10px;
-    text-align: center;
-  }}
-  .sigaa-photo img {{ width: 100%; height: 100%; object-fit: cover; }}
-  .dados-inst {{
-    background: #FFFFFF;
-    border: 1px solid #C8D3E6;
-    padding: 8px;
-  }}
-  .dados-inst h4 {{
-    margin: 0 0 6px;
-    text-align: center;
-    color: #2A4375;
-    border-bottom: 1px solid #D5E0F0;
-    padding-bottom: 4px;
-    font-size: 11.5px;
-  }}
-  .dados-grid {{
-    display: grid;
-    grid-template-columns: 74px 1fr;
-    gap: 4px 6px;
-    font-size: 10.5px;
-  }}
-  .dados-grid .k {{ font-weight: bold; color: #333; }}
-
-  /* Controles de edição / Scanner NFC */
-  .form-grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 8px;
-  }}
-  label.fld {{
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-weight: bold;
-    color: #2B4270;
-    font-size: 10.5px;
-  }}
-  input.s-in, select.s-in {{
-    padding: 6px 8px;
-    border: 1px solid #9EB2D3;
-    border-radius: 3px;
-    font-family: inherit;
-    font-size: 11.5px;
-    background: #FFF;
-  }}
-  .btn-sigaa {{
-    background: linear-gradient(180deg, #4E67A3 0%, #374B7D 100%);
-    color: #FFF;
-    border: 1px solid #2A3B63;
-    padding: 6px 12px;
-    border-radius: 3px;
-    font-family: inherit;
-    font-size: 11px;
-    font-weight: bold;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    text-decoration: none;
-  }}
-  .btn-sigaa.nfc {{
-    background: linear-gradient(180deg, #1E7E54 0%, #135D3C 100%);
-    border-color: #0E472D;
-    font-size: 12px;
-    padding: 8px 14px;
-  }}
-  .btn-sigaa.warn {{
-    background: linear-gradient(180deg, #C74B3F 0%, #9E3026 100%);
-    border-color: #7A2118;
-  }}
-  .btn-sigaa.light {{
-    background: #EFF3FA;
-    color: #1B3B7A;
-    border-color: #9FB2D3;
-  }}
-  .chip-uid {{
-    background: #FFF3D6;
-    border: 1px solid #D9B343;
-    color: #5C3D00;
-    padding: 4px 9px;
-    border-radius: 99px;
-    font-weight: bold;
-    font-size: 11px;
-    cursor: pointer;
-    margin: 2px 4px 2px 0;
-  }}
-  .pill-st {{
-    display: inline-block;
-    padding: 2px 7px;
-    border-radius: 99px;
-    font-weight: bold;
-    font-size: 10px;
-  }}
-  .pill-st.ativo {{ background: #DDF3EE; color: #0B5149; }}
-  .pill-st.inadimplente {{ background: #FFF3CD; color: #7C5200; }}
-  .pill-st.trancado {{ background: #FBE4DC; color: #8A2F12; }}
-  #sigaa-alert {{
-    display: none;
-    padding: 8px 10px;
-    margin-bottom: 10px;
-    border: 1px solid #96B5E3;
-    background: #EBF3FF;
-    color: #163A70;
-    font-weight: bold;
-  }}
-  #sigaa-alert.show {{ display: block; }}
-  .wallet-qr-box {{
-    display: none;
-    margin-top: 8px;
-    padding: 8px;
-    background: #FFFFFF;
-    border: 1px solid #B0C1DF;
-    text-align: center;
-  }}
-  .wallet-qr-box.open {{ display: block; }}
-  code {{ font-family: Consolas, monospace; background: #EEF2F8; padding: 1px 4px; border-radius: 3px; }}
-</style>
+<title>UFABC - SIGAA ADMIN - Gestão de Usuários e Cargos</title>
+<style>{SIGAA_CSS}</style>
 </head>
 <body>
 <div class="sigaa-shell">
-  <!-- Barra superior SIGAA -->
   <div class="sigaa-topbar">
-    <div class="brand"><span class="gold">UFABC - SIGAA -</span> Sistema Integrado de Gestão de Atividades Acadêmicas</div>
+    <div class="brand"><span class="gold">UFABC - SIGAA ADMIN -</span> Sistema Integrado de Gestão Institucional</div>
     <div class="tools">
-      <span>A+ A-</span> |
-      <span>Tempo de Sessão: <strong id="sessao-timer">00:19</strong></span> |
-      <a href="#admin-uid">SAIR</a>
+      <label style="display:inline-flex;align-items:center;gap:5px;color:#F5C542;font-weight:bold">
+        Simular Operador:
+        <select id="sim-role" class="s-in" style="padding:2px 6px;font-size:10.5px">
+          <option value="master">👑 Usuário Master (Admin Geral)</option>
+          <option value="secretaria">🏛️ Técnico / Secretaria Acadêmica</option>
+          <option value="docente">📘 Docente (Consulta + Turmas)</option>
+          <option value="discente">🎓 Discente (Somente Leitura)</option>
+        </select>
+      </label>
+      <span>| Período: <strong>2026.3</strong></span>
     </div>
   </div>
 
-  <!-- Sub-cabeçalho -->
   <div class="sigaa-subbar">
-    <div class="sigaa-user-meta">
-      <div><b id="top-nome">ALISON VIANA DIAS</b> · <a href="#discentes" onclick="focarDiscentes()">Alterar vínculo</a></div>
-      <div class="unit">PRÓ-REITORIA DE GRADUAÇÃO (11.01.05) &nbsp;|&nbsp; Período atual: <strong>2026.3</strong></div>
+    <div>
+      <div><span class="master-badge" id="op-badge">USUÁRIO MASTER</span><strong id="op-nome">ADMINISTRADOR MASTER (NTI)</strong></div>
+      <div style="font-size:10.5px;color:#334;margin-top:2px" id="op-perm-desc">Acesso irrestrito: usuários, cargos, status, backlog de UID e reset da base.</div>
     </div>
-    <div class="sigaa-shortcuts">
-      <a href="#admin-uid">🗂️ Módulos</a>
-      <a href="#scanner-nfc">📡 Scanner NFC</a>
-      <a href="#discentes">🎓 Banco Discentes</a>
-      <a href="#novo-usuario">➕ Cad. Usuário</a>
-      <a href="#logs-broker">🔐 Logs Catraca</a>
-      <a id="link-wallet-top" href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Abrir Wallet Wally</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn-sigaa light" href="/backlog">📋 Backlog (UID &amp; Acessos)</a>
+      <a class="btn-sigaa light" href="{html.escape(WALLET_PUBLIC_URL)}/" target="_blank">🧭 Hub de Telas</a>
+      <a class="btn-sigaa" href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Wallet do Usuário</a>
     </div>
   </div>
 
-  <!-- Menu de módulos -->
   <div class="sigaa-modules">
-    <button type="button" class="mod-btn active" onclick="scrollToId('turmas-box')">📚 Ensino</button>
-    <button type="button" class="mod-btn" onclick="scrollToId('scanner-nfc')">📡 Scanner NFC (Celular)</button>
-    <button type="button" class="mod-btn" onclick="scrollToId('admin-uid')">🔗 Associar UID ↔ RA</button>
-    <button type="button" class="mod-btn" onclick="scrollToId('novo-usuario')">👤 Cadastrar / Editar</button>
-    <button type="button" class="mod-btn" onclick="scrollToId('discentes')">🗄️ Banco Legado</button>
-    <button type="button" class="mod-btn" onclick="scrollToId('logs-broker')">🚪 Acessos Catraca</button>
+    <a class="mod-link active" href="/admin">👥 Usuários &amp; Cargos (Admin)</a>
+    <a class="mod-link" href="/backlog">📋 Backlog (Credenciais, Acessos &amp; Cadastro UID)</a>
+    <a class="mod-link" href="#cargos-matriz">🛡️ Matriz de Cargos</a>
+    <a class="mod-link" href="#turmas-box">📚 Turmas 2026.3</a>
   </div>
 
   <div class="sigaa-body">
-    <!-- COLUNA PRINCIPAL ESQUERDA -->
     <div>
       <div id="sigaa-alert"></div>
 
-      <!-- Notícias / Aviso -->
-      <div class="sigaa-box">
-        <div class="sigaa-box-hd"><span>Últimas Notícias &amp; Integração Catraca</span></div>
-        <div class="sigaa-box-bd" style="color:#444">
-          Sistema legado integrado ao <strong>Wally Wallet</strong> e ao <strong>Broker LGPD</strong>.
-          A liberação da catraca física utiliza exclusivamente o <strong>UID do cartão / Código HCE</strong> associado ao discente (nunca o RA).
-        </div>
+      <div class="kpis">
+        <div class="kpi"><b id="k-total">0</b><span>Usuários cadastrados</span></div>
+        <div class="kpi"><b id="k-ativos">0</b><span>Vínculos ativos</span></div>
+        <div class="kpi"><b id="k-uid">0</b><span>Com cartão no Backlog</span></div>
+        <div class="kpi"><b id="k-pend">0</b><span>UIDs pendentes (Scanner)</span></div>
       </div>
 
-      <!-- SCANNER NFC + CARTÕES INVÁLIDOS RECENTES -->
-      <div class="sigaa-box" id="scanner-nfc">
+      <!-- TABELA DE USUÁRIOS CADASTRADOS + SIMULAÇÃO DE CARGOS -->
+      <div class="sigaa-box" id="usuarios-box">
         <div class="sigaa-box-hd">
-          <span>📡 Scanner NFC pelo Celular &amp; Leituras Recentes</span>
-          <button type="button" class="btn-sigaa light" onclick="carregarPainel()">↻ Atualizar leituras</button>
-        </div>
-        <div class="sigaa-box-bd">
-          <p style="margin:0 0 8px;color:#334">
-            Abra esta página no navegador do celular e toque em <strong>Escanear Cartão NFC</strong> para capturar o UID físico diretamente para o formulário,
-            ou clique em um dos cartões lidos recentemente pelo App Android / Wallet / Catraca:
-          </p>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-            <button type="button" class="btn-sigaa nfc" id="btn-scan-nfc">📡 Escanear Cartão NFC no Celular</button>
-            <input class="s-in" id="manual-scan-uid" placeholder="Ou simular leitura UID (ex: A1B2C3D4)" style="width:220px">
-            <button type="button" class="btn-sigaa light" onclick="simularLeituraScanner()">Registrar Leitura</button>
+          <span>👥 Usuários Cadastrados no Sistema Legado (<span id="count-alunos">0</span>)</span>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn-sigaa light" onclick="carregarPainel()">↻ Atualizar</button>
+            <button type="button" class="btn-sigaa warn" id="btn-reset-db" onclick="resetarBanco()">⟲ Restaurar Seed</button>
           </div>
-          <div><strong>Cartões não vinculados recentes (clique para preencher):</strong></div>
-          <div id="invalid-chips" style="margin-top:5px">Carregando...</div>
-        </div>
-      </div>
-
-      <!-- ASSOCIAR UID AO ALUNO (POR RA) -->
-      <div class="sigaa-box" id="admin-uid">
-        <div class="sigaa-box-hd"><span>🔗 Associar UID Físico ao Discente (Substitui o RA na Catraca)</span></div>
-        <div class="sigaa-box-bd">
-          <div class="form-grid">
-            <label class="fld" style="grid-column:1/-1">Discente no Banco Legado (RA)
-              <select class="s-in" id="assoc-ra"></select>
-            </label>
-            <label class="fld">UID do Cartão Físico *
-              <input class="s-in" id="assoc-uid" placeholder="Ex: 536BCD0D ou EE7FC0F7">
-            </label>
-            <label class="fld">Código HCE (automático se vazio)
-              <input class="s-in" id="assoc-hce" placeholder="Ex: TOKEN_536BCD0D">
-            </label>
-            <label class="fld">Status do Vínculo
-              <select class="s-in" id="assoc-status">
-                <option value="">Manter atual</option>
-                <option value="ativo">ATIVO</option>
-                <option value="inadimplente">INADIMPLENTE</option>
-                <option value="trancado">TRANCADO</option>
-              </select>
-            </label>
-          </div>
-          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-sigaa" id="btn-assoc">💾 Associar UID ao Aluno</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- CADASTRAR / EDITAR ALUNO NO BANCO LEGADO -->
-      <div class="sigaa-box" id="novo-usuario">
-        <div class="sigaa-box-hd"><span>👤 Banco de Dados Alterável — Cadastrar / Atualizar Discente</span></div>
-        <div class="sigaa-box-bd">
-          <form id="form-add" class="form-grid">
-            <label class="fld">Matrícula (RA) *<input class="s-in" name="matricula" id="new-ra" required placeholder="Ex: 11202500000"></label>
-            <label class="fld">Nome Completo *<input class="s-in" name="nome" id="new-nome" required placeholder="Ex: Maria Silva"></label>
-            <label class="fld">UID Físico (opcional)<input class="s-in" name="uid" id="new-uid" placeholder="Ex: 536BCD0D"></label>
-            <label class="fld">Código HCE (opcional)<input class="s-in" name="codigo_hce" id="new-hce" placeholder="Automático se vazio"></label>
-            <label class="fld">Curso / Cargo<input class="s-in" name="curso" id="new-curso" value="CIÊNCIA E TECNOLOGIA/PROGRAD"></label>
-            <label class="fld">Turma<input class="s-in" name="turma" id="new-turma" value="TDB2ESMA002-23SA"></label>
-            <label class="fld">Título<input class="s-in" name="titulo" id="new-titulo" value="ESTUDANTE"></label>
-            <label class="fld">Nível
-              <select class="s-in" name="nivel" id="new-nivel">
-                <option value="graduacao">Graduação</option>
-                <option value="pos">Pós-graduação</option>
-                <option value="funcionario">Funcionário</option>
-              </select>
-            </label>
-            <label class="fld">Entrada<input class="s-in" name="entrada" id="new-entrada" value="2024.2"></label>
-            <label class="fld">Status
-              <select class="s-in" name="status" id="new-status">
-                <option value="ativo">ATIVO</option>
-                <option value="inadimplente">INADIMPLENTE</option>
-                <option value="trancado">TRANCADO</option>
-              </select>
-            </label>
-            <label class="fld" style="grid-column:1/-1">Foto do Discente (.jpg, .png, .webp)
-              <input class="s-in" type="file" name="foto" accept=".jpg,.jpeg,.png,.webp">
-            </label>
-            <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap">
-              <button type="submit" class="btn-sigaa">💾 Salvar no Banco Legado</button>
-              <button type="button" class="btn-sigaa light" onclick="preencherFormComSelecionado()">✏️ Carregar Discente Selecionado para Editar</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <!-- TABELA DE DISCENTES ALTERÁVEL -->
-      <div class="sigaa-box" id="discentes">
-        <div class="sigaa-box-hd">
-          <span>🗄️ Discentes Cadastrados no Sistema Legado (<span id="count-alunos">0</span>)</span>
-          <button type="button" class="btn-sigaa light" onclick="carregarPainel()">↻ Recarregar</button>
         </div>
         <div class="sigaa-box-bd" style="overflow-x:auto;padding:0">
           <table class="sigaa-table">
             <thead>
               <tr>
-                <th>Nome</th>
-                <th>RA (Interno)</th>
-                <th>UID Físico</th>
-                <th>Token HCE</th>
+                <th>Usuário</th>
+                <th>Matrícula / ID</th>
+                <th>Cargo Simulado</th>
                 <th>Status</th>
-                <th>Catraca</th>
                 <th>Ações</th>
               </tr>
             </thead>
@@ -1366,80 +984,102 @@ def render_sigaa_html() -> str:
         </div>
       </div>
 
-      <!-- TURMAS DO PERÍODO (VISUAL SIGAA) -->
-      <div class="sigaa-box" id="turmas-box">
-        <div class="sigaa-box-hd"><span>TURMAS DO PERÍODO</span><span>2026.3</span></div>
-        <div class="sigaa-box-bd" style="overflow-x:auto;padding:0">
+      <!-- CADASTRO / EDIÇÃO DE USUÁRIOS -->
+      <div class="sigaa-box" id="cadastro-box">
+        <div class="sigaa-box-hd"><span>➕ Cadastrar / Alterar Usuário no Banco Legado</span></div>
+        <div class="sigaa-box-bd">
+          <form id="form-add" class="form-grid">
+            <label class="fld">Matrícula / ID *<input class="s-in" name="matricula" id="new-ra" required placeholder="Ex: 11202500000"></label>
+            <label class="fld">Nome Completo *<input class="s-in" name="nome" id="new-nome" required placeholder="Ex: Maria Silva"></label>
+            <label class="fld">Cargo / Papel
+              <select class="s-in" name="cargo" id="new-cargo">
+                <option value="Estudante">Estudante</option>
+                <option value="Pós-graduação">Pós-graduação</option>
+                <option value="Técnico Administrativo">Técnico Administrativo</option>
+                <option value="Docente">Docente</option>
+                <option value="Administrador TI">Administrador TI</option>
+                <option value="Usuário Master">Usuário Master</option>
+              </select>
+            </label>
+            <label class="fld">Curso / Setor<input class="s-in" name="curso" id="new-curso" value="CIÊNCIA E TECNOLOGIA/PROGRAD"></label>
+            <label class="fld">Turma / Unidade<input class="s-in" name="turma" id="new-turma" value="TDB2ESMA002-23SA"></label>
+            <label class="fld">Entrada<input class="s-in" name="entrada" id="new-entrada" value="2024.2"></label>
+            <label class="fld">Status
+              <select class="s-in" name="status" id="new-status">
+                <option value="ativo">ATIVO</option>
+                <option value="inadimplente">INADIMPLENTE</option>
+                <option value="trancado">TRANCADO</option>
+              </select>
+            </label>
+            <label class="fld">Foto (.jpg, .png)<input class="s-in" type="file" name="foto" accept=".jpg,.jpeg,.png,.webp"></label>
+            <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap">
+              <button type="submit" class="btn-sigaa" id="btn-save-user">💾 Salvar Usuário</button>
+              <button type="button" class="btn-sigaa light" onclick="carregarParaEdicao()">✏️ Carregar Selecionado para Editar</button>
+              <a class="btn-sigaa light" href="/backlog">📋 Ir para Cadastro de UID no Backlog →</a>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- MATRIZ DE CARGOS SIMULADOS -->
+      <div class="sigaa-box" id="cargos-matriz">
+        <div class="sigaa-box-hd"><span>🛡️ Simulação de Cargos e Permissões (RBAC)</span></div>
+        <div class="sigaa-box-bd" style="padding:0;overflow-x:auto">
           <table class="sigaa-table">
             <thead>
-              <tr><th>Componente Curricular</th><th>Local</th><th>Horário</th></tr>
+              <tr><th>Cargo</th><th>Editar Usuários</th><th>Alterar Cargos</th><th>Excluir / Resetar</th><th>Backlog UID &amp; Logs</th></tr>
             </thead>
             <tbody>
-              <tr><td><a href="#discentes">CUSTOS</a></td><td>Campus S.B.C. | Bloco ALFA | Sala A1-S205-SB</td><td>4M12 6M1234</td></tr>
-              <tr><td><a href="#discentes">ENGENHARIA ECONÔMICA</a></td><td>Campus S.A. | Bloco A | Sala S-311-1</td><td>3M12 5M34</td></tr>
-              <tr><td><a href="#discentes">FENÔMENOS MECÂNICOS</a></td><td>Campus S.B.C. | Bloco ALFA | Sala A1-S202-SB</td><td>2M12 2M34 5M12</td></tr>
-              <tr><td><a href="#discentes">INOVAÇÕES PARA ENGENHARIA</a></td><td>Campus S.A. | Bloco A | Lab. 504-1</td><td>4M34</td></tr>
-              <tr><td><a href="#discentes">PRINCÍPIOS DE ADMINISTRAÇÃO</a></td><td>Campus S.A. | Bloco A | Sala S-206-0</td><td>3M34</td></tr>
+              <tr><td><span class="pill-cargo master">Usuário Master</span></td><td>✅ Sim</td><td>✅ Sim</td><td>✅ Sim</td><td>✅ Sim</td></tr>
+              <tr><td><span class="pill-cargo">Técnico / Secretaria</span></td><td>✅ Sim</td><td>❌ Não</td><td>❌ Não</td><td>✅ Sim</td></tr>
+              <tr><td><span class="pill-cargo">Docente</span></td><td>❌ Não</td><td>❌ Não</td><td>❌ Não</td><td>👁️ Consulta</td></tr>
+              <tr><td><span class="pill-cargo">Discente</span></td><td>❌ Não</td><td>❌ Não</td><td>❌ Não</td><td>❌ Restrito</td></tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      <!-- LOGS DO BROKER EM TEMPO REAL -->
-      <div class="sigaa-box" id="logs-broker">
-        <div class="sigaa-box-hd">
-          <span>🚪 MINHAS ATIVIDADES — Últimos Acessos na Catraca (Broker LGPD)</span>
-          <button type="button" class="btn-sigaa light" onclick="carregarLogsBroker()">↻ Atualizar Logs</button>
-        </div>
-        <div class="sigaa-box-bd" style="overflow-x:auto;padding:0">
+      <!-- TURMAS DO PERÍODO -->
+      <div class="sigaa-box" id="turmas-box">
+        <div class="sigaa-box-hd"><span>TURMAS DO PERÍODO</span><span>2026.3</span></div>
+        <div class="sigaa-box-bd" style="padding:0;overflow-x:auto">
           <table class="sigaa-table">
-            <thead>
-              <tr><th>Data / Hora</th><th>Recurso</th><th>Token (UID / HCE)</th><th>Decisão</th><th>Motivo</th></tr>
-            </thead>
-            <tbody id="logs-tbody"></tbody>
+            <thead><tr><th>Componente Curricular</th><th>Local</th><th>Horário</th></tr></thead>
+            <tbody>
+              <tr><td>CUSTOS</td><td>Campus S.B.C. | Bloco ALFA | Sala A1-S205-SB</td><td>4M12 6M1234</td></tr>
+              <tr><td>ENGENHARIA ECONÔMICA</td><td>Campus S.A. | Bloco A | Sala S-311-1</td><td>3M12 5M34</td></tr>
+              <tr><td>FENÔMENOS MECÂNICOS</td><td>Campus S.B.C. | Bloco ALFA | Sala A1-S202-SB</td><td>2M12 2M34 5M12</td></tr>
+              <tr><td>INOVAÇÕES PARA ENGENHARIA</td><td>Campus S.A. | Bloco A | Lab. 504-1</td><td>4M34</td></tr>
+              <tr><td>PRINCÍPIOS DE ADMINISTRAÇÃO</td><td>Campus S.A. | Bloco A | Sala S-206-0</td><td>3M34</td></tr>
+            </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- BARRA LATERAL DIREITA (PERFIL & DADOS INSTITUCIONAIS) -->
+    <!-- SIDEBAR SIGAA -->
     <aside class="sigaa-sidebar">
       <div class="sigaa-side-links">
-        <a href="#scanner-nfc">📡 Ler UID com Scanner do Celular</a>
-        <a href="#novo-usuario" onclick="preencherFormComSelecionado()">🖼️ Atualizar Foto e Perfil</a>
-        <a id="side-wallet-link" href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Abrir Wallet do Usuário</a>
+        <a href="/backlog">📋 Abrir Backlog (UID / Acessos)</a>
+        <a href="{html.escape(WALLET_PUBLIC_URL)}/" target="_blank">🧭 Central de Links (Hub)</a>
+        <a href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Wallet do Usuário</a>
         <a href="{html.escape(WALLET_PUBLIC_URL)}/demo_broker.html" target="_blank">🔐 Simulador Catraca / LGPD</a>
       </div>
 
-      <div class="sigaa-profile-card">
-        <div>
-          <div style="font-weight:bold;color:#1B3B7A;margin-bottom:6px" id="sb-nome">—</div>
-          <div style="font-size:10px;color:#556">Clique em um discente na tabela para visualizar/emitir sua carteirinha.</div>
-        </div>
-        <div class="sigaa-photo" id="sb-photo">Sem foto</div>
-      </div>
-
       <div class="dados-inst">
-        <h4>Dados Institucionais</h4>
+        <h4>Dados do Usuário Selecionado</h4>
+        <div class="sigaa-photo" id="sb-photo">Sem foto</div>
+        <div style="text-align:center;font-weight:bold;color:#1B3B7A;margin-bottom:8px" id="sb-nome">—</div>
         <div class="dados-grid">
           <div class="k">Matrícula:</div><div id="sb-ra">—</div>
-          <div class="k">Curso:</div><div id="sb-curso">—</div>
-          <div class="k">Nível:</div><div id="sb-nivel">—</div>
+          <div class="k">Cargo:</div><div id="sb-cargo">—</div>
+          <div class="k">Curso/Setor:</div><div id="sb-curso">—</div>
           <div class="k">Status:</div><div id="sb-status">—</div>
           <div class="k">E-Mail:</div><div id="sb-email" style="word-break:break-all">—</div>
           <div class="k">Entrada:</div><div id="sb-entrada">—</div>
-          <div class="k">UID Cartão:</div><div><code id="sb-uid">—</code></div>
-          <div class="k">Token HCE:</div><div><code id="sb-hce">—</code></div>
         </div>
         <div style="margin-top:10px;display:grid;gap:6px">
-          <label class="fld">URL do Site Wallet (Usuário)
-            <input class="s-in" id="wallet-base-url" value="{html.escape(WALLET_PUBLIC_URL)}">
-          </label>
-          <button type="button" class="btn-sigaa" id="btn-emitir-wallet">🪪 Emitir / Copiar para Wallet</button>
-        </div>
-        <div class="wallet-qr-box" id="wallet-qr-box">
-          <div id="wallet-qr"></div>
-          <div style="margin-top:6px"><a id="wallet-direct-link" href="#" target="_blank" style="font-weight:bold">Abrir Carteirinha no Celular →</a></div>
+          <a class="btn-sigaa light" id="sb-backlog-link" href="/backlog" style="justify-content:center">📋 Gerenciar UID no Backlog</a>
         </div>
       </div>
     </aside>
@@ -1447,112 +1087,104 @@ def render_sigaa_html() -> str:
 </div>
 
 <script>
-const BROKER_URL = '{html.escape(BROKER_PUBLIC_URL)}';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({{ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }}[m]));
+
+const ROLES = {{
+  master: {{ badge: 'USUÁRIO MASTER', nome: 'ADMINISTRADOR MASTER (NTI)', desc: 'Acesso irrestrito: usuários, cargos, status, backlog de UID e reset da base.', canEdit: true, canRole: true, canDelete: true }},
+  secretaria: {{ badge: 'SECRETARIA', nome: 'MARCOS PEREIRA LIMA (Técnico Adm.)', desc: 'Pode cadastrar/editar usuários e alterar status. Exclusão e troca de cargos restritas ao Master.', canEdit: true, canRole: false, canDelete: false }},
+  docente: {{ badge: 'DOCENTE', nome: 'PROF. CARLOS EDUARDO MENDES', desc: 'Modo consulta docente: visualiza usuários e turmas.', canEdit: false, canRole: false, canDelete: false }},
+  discente: {{ badge: 'DISCENTE', nome: 'ALISON VIANA DIAS', desc: 'Modo visualização somente leitura.', canEdit: false, canRole: false, canDelete: false }}
+}};
 
 let alunos = [];
 let invalidos = [];
 let selectedRa = null;
+let activeRole = 'master';
 
 function alertSigaa(msg) {{
-  const el = $('#sigaa-alert');
-  el.textContent = msg;
-  el.classList.add('show');
+  const e = $('#sigaa-alert');
+  e.textContent = msg;
+  e.classList.add('show');
 }}
 
-function scrollToId(id) {{
-  const el = document.getElementById(id);
-  if (el) el.scrollIntoView({{ behavior: 'smooth' }});
+function aplicarPerfilOperador() {{
+  const r = ROLES[activeRole] || ROLES.master;
+  $('#op-badge').textContent = r.badge;
+  $('#op-nome').textContent = r.nome;
+  $('#op-perm-desc').textContent = r.desc;
+  $('#btn-save-user').disabled = !r.canEdit;
+  $('#btn-reset-db').disabled = !r.canDelete;
+  renderTabela();
 }}
-function focarDiscentes() {{ scrollToId('discentes'); }}
-
-const qrSvg = s => {{
-  let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  const R = () => {{ h = Math.imul(h ^ h >>> 15, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }}, N = 25;
-  let d = '';
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {{
-    let on;
-    if (x < 7 && y < 7 || x > N - 8 && y < 7 || x < 7 && y > N - 8) {{
-      const u = x < 7 ? x : x - (N - 7), v = y < 7 ? y : y - (N - 7);
-      on = u === 0 || u === 6 || v === 0 || v === 6 || (u > 1 && u < 5 && v > 1 && v < 5);
-    }} else on = R() > 0.52;
-    if (on) d += 'M' + x + ' ' + y + 'h1v1h-1z';
-  }}
-  return `<svg width="120" height="120" viewBox="-1 -1 27 27" shape-rendering="crispEdges"><path d="${{d}}" fill="#1B2430"/></svg>`;
-}};
 
 function renderSidebar() {{
   const a = alunos.find(x => x.token === selectedRa) || alunos[0];
   if (!a) return;
   selectedRa = a.token;
-  $('#top-nome').textContent = a.nome;
   $('#sb-nome').textContent = a.nome;
   $('#sb-ra').textContent = a.token;
+  $('#sb-cargo').innerHTML = `<span class="pill-cargo ${{a.nivel === 'master' ? 'master' : ''}}">${{esc(a.cargo)}}</span>`;
   $('#sb-curso').textContent = a.curso;
-  $('#sb-nivel').textContent = (a.titulo || 'GRADUAÇÃO').toUpperCase();
   $('#sb-status').innerHTML = `<span class="pill-st ${{esc(a.status)}}">${{esc(a.status).toUpperCase()}}</span>`;
   $('#sb-email').textContent = a.email || '—';
   $('#sb-entrada').textContent = a.entrada || '2023.2';
-  $('#sb-uid').textContent = a.uid_carteirinha || 'SEM UID';
-  $('#sb-hce').textContent = a.codigo_hce || '—';
-  $('#sb-photo').innerHTML = a.foto_url_absoluta
-    ? `<img src="${{esc(a.foto_url_absoluta)}}" alt="Foto">`
-    : 'Sem foto';
+  $('#sb-photo').innerHTML = a.foto_url_absoluta ? `<img src="${{esc(a.foto_url_absoluta)}}" alt="Foto">` : 'Sem foto';
+  $('#sb-backlog-link').href = `/backlog?ra=${{encodeURIComponent(a.token)}}`;
 }}
 
 function renderTabela() {{
+  const perm = ROLES[activeRole] || ROLES.master;
+  $('#k-total').textContent = alunos.length;
+  $('#k-ativos').textContent = alunos.filter(a => a.status === 'ativo').length;
+  $('#k-uid').textContent = alunos.filter(a => Boolean(a.uid_carteirinha)).length;
+  $('#k-pend').textContent = invalidos.length;
   $('#count-alunos').textContent = alunos.length;
-  $('#assoc-ra').innerHTML = alunos.map(a =>
-    `<option value="${{esc(a.token)}}"${{a.token === selectedRa ? ' selected' : ''}}>${{esc(a.nome)}} — RA ${{esc(a.token)}} [${{esc(a.status).toUpperCase()}}] (${{esc(a.uid_carteirinha || 'SEM UID')}})</option>`
-  ).join('');
 
-  $('#alunos-tbody').innerHTML = alunos.map(a => {{
-    const pode = (a.status || '').toLowerCase() === 'ativo' && Boolean(a.uid_carteirinha);
-    return `<tr class="${{a.token === selectedRa ? 'selected' : ''}}" onclick="selecionarAluno('${{esc(a.token)}}')">
-      <td><a href="javascript:void(0)"><strong>${{esc(a.nome)}}</strong></a><br><span style="color:#556">${{esc(a.curso)}}</span></td>
+  const cargosList = ['Estudante', 'Pós-graduação', 'Técnico Administrativo', 'Docente', 'Administrador TI', 'Usuário Master'];
+  $('#alunos-tbody').innerHTML = alunos.map(a => `
+    <tr class="${{a.token === selectedRa ? 'selected' : ''}}" onclick="selecionar('${{esc(a.token)}}')">
+      <td><strong>${{esc(a.nome)}}</strong><br><span style="color:#556">${{esc(a.curso)}}</span></td>
       <td><code>${{esc(a.token)}}</code></td>
-      <td>${{a.uid_carteirinha ? `<code>${{esc(a.uid_carteirinha)}}</code>` : '<span style="color:#888">Sem UID</span>'}}</td>
-      <td>${{a.codigo_hce ? `<code>${{esc(a.codigo_hce)}}</code>` : '—'}}</td>
-      <td>
-        <select class="s-in st-inline" data-ra="${{esc(a.token)}}" onclick="event.stopPropagation()" style="padding:3px 5px;font-size:10.5px">
+      <td onclick="event.stopPropagation()">
+        <select class="s-in sel-cargo" data-ra="${{esc(a.token)}}" ${{!perm.canRole ? 'disabled' : ''}} style="padding:3px 5px;font-size:10.5px">
+          ${{cargosList.map(c => `<option value="${{esc(c)}}"${{a.cargo === c ? ' selected' : ''}}>${{esc(c)}}</option>`).join('')}}
+        </select>
+      </td>
+      <td onclick="event.stopPropagation()">
+        <select class="s-in sel-status" data-ra="${{esc(a.token)}}" ${{!perm.canEdit ? 'disabled' : ''}} style="padding:3px 5px;font-size:10.5px">
           <option value="ativo"${{a.status === 'ativo' ? ' selected' : ''}}>ATIVO</option>
           <option value="inadimplente"${{a.status === 'inadimplente' ? ' selected' : ''}}>INADIMPLENTE</option>
           <option value="trancado"${{a.status === 'trancado' ? ' selected' : ''}}>TRANCADO</option>
         </select>
       </td>
-      <td><span class="pill-st ${{pode ? 'ativo' : 'trancado'}}">${{pode ? 'SIM' : 'NÃO'}}</span></td>
       <td onclick="event.stopPropagation()">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
-          ${{a.uid_carteirinha ? `<button type="button" class="btn-sigaa light" style="padding:3px 6px" onclick="desvincularUid('${{esc(a.token)}}')">Desvincular</button>` : ''}}
-          <button type="button" class="btn-sigaa warn" style="padding:3px 6px" onclick="excluirAluno('${{esc(a.token)}}')">Excluir</button>
+          <button type="button" class="btn-sigaa light" style="padding:3px 6px" onclick="selecionar('${{esc(a.token)}}');carregarParaEdicao()" ${{!perm.canEdit ? 'disabled' : ''}}>Editar</button>
+          <button type="button" class="btn-sigaa warn" style="padding:3px 6px" onclick="excluirUsuario('${{esc(a.token)}}')" ${{!perm.canDelete || a.token === 'MASTER-001' ? 'disabled' : ''}}>Excluir</button>
         </div>
       </td>
-    </tr>`;
-  }}).join('');
+    </tr>
+  `).join('');
 }}
 
-function selecionarAluno(ra) {{
+function selecionar(ra) {{
   selectedRa = ra;
-  $('#wallet-qr-box').classList.remove('open');
   renderSidebar();
   renderTabela();
 }}
 
-function preencherFormComSelecionado() {{
-  const a = alunos.find(x => x.token === selectedRa) || alunos[0];
+function carregarParaEdicao() {{
+  const a = alunos.find(x => x.token === selectedRa);
   if (!a) return;
-  $('#new-ra').value = a.token || '';
-  $('#new-nome').value = a.nome || '';
-  $('#new-uid').value = a.uid_carteirinha || '';
-  $('#new-hce').value = a.codigo_hce || '';
-  $('#new-curso').value = a.curso || '';
-  $('#new-turma').value = a.turma || '';
-  $('#new-titulo').value = a.titulo || 'ESTUDANTE';
-  $('#new-nivel').value = a.nivel || 'graduacao';
+  $('#new-ra').value = a.token;
+  $('#new-nome').value = a.nome;
+  $('#new-cargo').value = a.cargo || 'Estudante';
+  $('#new-curso').value = a.curso;
+  $('#new-turma').value = a.turma;
   $('#new-entrada').value = a.entrada || '2023.2';
-  $('#new-status').value = a.status || 'ativo';
-  alertSigaa('Dados de ' + a.nome + ' carregados para edição. Altere o que desejar e clique em Salvar.');
+  $('#new-status').value = a.status;
+  alertSigaa(`Dados de ${{a.nome}} carregados para edição.`);
 }}
 
 async function carregarPainel() {{
@@ -1560,78 +1192,37 @@ async function carregarPainel() {{
   const d = await r.json();
   alunos = d.alunos || [];
   invalidos = d.cartoes_invalidos || [];
-  $('#invalid-chips').innerHTML = invalidos.length
-    ? invalidos.map(c => `<button type="button" class="chip-uid" onclick="usarUid('${{esc(c.uid)}}')">${{esc(c.uid)}} (${{esc(c.origem)}} · ${{c.tentativas}}x)</button>`).join('')
-    : '<span style="color:#556">Nenhuma leitura não associada pendente.</span>';
   renderSidebar();
   renderTabela();
 }}
 
-function usarUid(uid) {{
-  $('#assoc-uid').value = uid;
-  $('#new-uid').value = uid;
-  alertSigaa('UID ' + uid + ' preenchido! Escolha o aluno pelo RA e clique em Associar UID.');
-}}
-
-async function registrarLeituraScanner(uid, origem = 'Scanner NFC Celular') {{
-  const r = await fetch('/api/admin/scanner', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ uid, origem }})
-  }});
-  const d = await r.json();
-  if (d.ja_associado && d.aluno) {{
-    selectedRa = d.aluno.token;
-    alertSigaa(`Cartão ${{uid}} já está associado a ${{d.aluno.nome}} (RA ${{d.aluno.token}}).`);
-  }} else {{
-    usarUid(uid);
-  }}
-  await carregarPainel();
-}}
-
-async function simularLeituraScanner() {{
-  const uid = $('#manual-scan-uid').value.trim().toUpperCase();
-  if (!uid) {{ alert('Digite um UID para registrar.'); return; }}
-  $('#manual-scan-uid').value = '';
-  await registrarLeituraScanner(uid, 'Scanner Manual');
-}}
-
-$('#btn-scan-nfc').onclick = async () => {{
-  if ('NDEFReader' in window) {{
-    try {{
-      const reader = new NDEFReader();
-      await reader.scan();
-      alertSigaa('Scanner NFC ativo! Aproxime o cartão físico da traseira do celular...');
-      reader.onreading = ev => {{
-        const uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase();
-        if (uid) registrarLeituraScanner(uid, 'Scanner NFC Celular');
-      }};
-    }} catch (e) {{
-      alert('Erro ao abrir NFC: ' + (e.message || 'verifique permissões do navegador'));
-    }}
-  }} else {{
-    alert('Web NFC disponível no Chrome para Android. No computador, digite o UID no campo ao lado ou aproxime o cartão no App Android.');
-  }}
+$('#sim-role').onchange = e => {{
+  activeRole = e.target.value;
+  aplicarPerfilOperador();
 }};
 
-$('#btn-assoc').onclick = async () => {{
-  const ra = $('#assoc-ra').value;
-  const uid_fisico = $('#assoc-uid').value.trim();
-  const codigo_hce = $('#assoc-hce').value.trim();
-  const status = $('#assoc-status').value;
-  if (!uid_fisico) {{ alert('Informe o UID físico.'); return; }}
-  const r = await fetch('/api/admin/associar-uid', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ ra, uid_fisico, codigo_hce: codigo_hce || null, status: status || null }})
-  }});
-  const d = await r.json();
-  if (!r.ok) {{ alert(d.detail || 'Erro ao associar'); return; }}
-  $('#assoc-uid').value = '';
-  $('#assoc-hce').value = '';
-  selectedRa = ra;
-  alertSigaa(`UID ${{d.aluno.uid_carteirinha}} associado ao RA ${{ra}} (${{d.aluno.nome}})!`);
-  await carregarPainel();
+$('#alunos-tbody').onchange = async e => {{
+  const sc = e.target.closest('.sel-cargo');
+  if (sc) {{
+    await fetch(`/api/admin/aluno/${{encodeURIComponent(sc.dataset.ra)}}/cargo`, {{
+      method: 'PATCH',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ cargo: sc.value }})
+    }});
+    alertSigaa(`Cargo de ${{sc.dataset.ra}} alterado para ${{sc.value}}.`);
+    await carregarPainel();
+    return;
+  }}
+  const ss = e.target.closest('.sel-status');
+  if (ss) {{
+    await fetch(`/interno/aluno/${{encodeURIComponent(ss.dataset.ra)}}/status`, {{
+      method: 'PATCH',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ status: ss.value }})
+    }});
+    alertSigaa(`Status de ${{ss.dataset.ra}} atualizado para ${{ss.value.toUpperCase()}}.`);
+    await carregarPainel();
+  }}
 }};
 
 $('#form-add').onsubmit = async e => {{
@@ -1645,90 +1236,228 @@ $('#form-add').onsubmit = async e => {{
   const d = await r.json();
   if (!r.ok) {{ alert(d.detail || 'Erro ao salvar'); return; }}
   selectedRa = d.aluno.token;
-  alertSigaa(`Registro de ${{d.aluno.nome}} salvo no banco legado!`);
+  alertSigaa(`Usuário ${{d.aluno.nome}} (${{d.aluno.cargo}}) salvo com sucesso!`);
   await carregarPainel();
 }};
 
-$('#alunos-tbody').onchange = async e => {{
-  const sel = e.target.closest('.st-inline');
-  if (!sel) return;
-  await fetch(`/interno/aluno/${{encodeURIComponent(sel.dataset.ra)}}/status`, {{
-    method: 'PATCH',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ status: sel.value }})
+async function excluirUsuario(ra) {{
+  if (!confirm(`Excluir usuário ${{ra}}?`)) return;
+  const r = await fetch(`/api/admin/aluno/${{encodeURIComponent(ra)}}`, {{ method: 'DELETE' }});
+  if (!r.ok) {{ const d = await r.json(); alert(d.detail || 'Erro'); return; }}
+  alertSigaa(`Usuário ${{ra}} removido.`);
+  await carregarPainel();
+}}
+
+async function resetarBanco() {{
+  if (!confirm('Restaurar o banco inicial (seed_db.py)?')) return;
+  await fetch('/api/admin/reset-db', {{ method: 'POST' }});
+  alertSigaa('Banco restaurado com sucesso.');
+  await carregarPainel();
+}}
+
+aplicarPerfilOperador();
+carregarPainel();
+</script>
+</body>
+</html>"""
+
+
+def render_backlog_html() -> str:
+    return f"""<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UFABC - SIGAA · Backlog (UID, Credenciais &amp; Acessos)</title>
+<style>{SIGAA_CSS}</style>
+</head>
+<body>
+<div class="sigaa-shell">
+  <div class="sigaa-topbar">
+    <div class="brand"><span class="gold">UFABC - SIGAA BACKLOG -</span> Credenciais UID/HCE, Scanner NFC &amp; Logs de Acesso</div>
+    <div class="tools"><a href="/admin" style="color:#fff;font-weight:bold">← Voltar ao Admin SIGAA</a></div>
+  </div>
+
+  <div class="sigaa-modules">
+    <a class="mod-link" href="/admin">👥 Usuários &amp; Cargos (Admin)</a>
+    <a class="mod-link active" href="/backlog">📋 Backlog (Credenciais, Acessos &amp; Cadastro UID)</a>
+    <a class="mod-link" href="{html.escape(WALLET_PUBLIC_URL)}/" target="_blank">🧭 Hub de Telas</a>
+    <a class="mod-link" href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Wallet do Usuário</a>
+  </div>
+
+  <div style="padding:12px">
+    <div id="sigaa-alert"></div>
+
+    <!-- 1. CADASTRO DE UID POR SCANNER DO CELULAR -->
+    <div class="sigaa-box">
+      <div class="sigaa-box-hd">
+        <span>📡 Cadastro e Associação de UID via Scanner NFC do Celular</span>
+        <button type="button" class="btn-sigaa light" onclick="carregar()">↻ Atualizar Leituras</button>
+      </div>
+      <div class="sigaa-box-bd">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+          <button type="button" class="btn-sigaa nfc" id="btn-scan">📡 Escanear Cartão NFC (Celular)</button>
+          <input class="s-in" id="manual-scan" placeholder="Simular UID lido (ex: A1B2C3D4)" style="width:220px">
+          <button type="button" class="btn-sigaa light" onclick="simularScan()">Registrar no Backlog</button>
+        </div>
+        <div style="margin-bottom:8px"><strong>Cartões não associados detectados recentemente (clique para preencher):</strong></div>
+        <div id="chips" style="margin-bottom:12px">Carregando...</div>
+
+        <div class="form-grid" style="border-top:1px solid #D5E0F0;padding-top:10px">
+          <label class="fld" style="grid-column:1/-1">Usuário no Banco Legado (Matrícula / RA)
+            <select class="s-in" id="assoc-ra"></select>
+          </label>
+          <label class="fld">UID Físico Lido *<input class="s-in" id="assoc-uid" placeholder="Ex: 536BCD0D"></label>
+          <label class="fld">Código HCE (Catraca — automático se vazio)<input class="s-in" id="assoc-hce" placeholder="TOKEN_..."></label>
+        </div>
+        <div style="margin-top:8px">
+          <button type="button" class="btn-sigaa" id="btn-assoc">🔗 Associar UID ao Usuário</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. CREDENCIAIS EMITIDAS (UID + HCE) -->
+    <div class="sigaa-box">
+      <div class="sigaa-box-hd"><span>🔑 Credenciais Ativas e Tokens (UID ↔ Código HCE)</span></div>
+      <div class="sigaa-box-bd" style="padding:0;overflow-x:auto">
+        <table class="sigaa-table">
+          <thead><tr><th>Usuário</th><th>Cargo</th><th>Matrícula</th><th>UID Físico</th><th>Código HCE (Catraca)</th><th>Status</th><th>Ação</th></tr></thead>
+          <tbody id="cred-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. LOGS DE ACESSO NA CATRACA (BROKER) -->
+    <div class="sigaa-box">
+      <div class="sigaa-box-hd">
+        <span>🚪 Histórico de Acessos na Catraca (Broker LGPD — sem dados pessoais)</span>
+        <button type="button" class="btn-sigaa light" onclick="carregarLogs()">↻ Atualizar Logs</button>
+      </div>
+      <div class="sigaa-box-bd" style="padding:0;overflow-x:auto">
+        <table class="sigaa-table">
+          <thead><tr><th>Data / Hora</th><th>Recurso</th><th>Token (UID / HCE)</th><th>Decisão</th><th>Motivo</th></tr></thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const BROKER_URL = '{html.escape(BROKER_PUBLIC_URL)}';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({{ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }}[m]));
+const raParam = new URLSearchParams(window.location.search).get('ra');
+
+function flash(m) {{ const e = $('#sigaa-alert'); e.textContent = m; e.classList.add('show'); }}
+
+async function carregar() {{
+  const r = await fetch('/api/admin/painel');
+  const d = await r.json();
+  const alunos = d.alunos || [];
+  const inv = d.cartoes_invalidos || [];
+
+  $('#chips').innerHTML = inv.length
+    ? inv.map(c => `<button type="button" class="chip-uid" onclick="$('#assoc-uid').value='${{esc(c.uid)}}'">${{esc(c.uid)}} (${{esc(c.origem)}} · ${{c.tentativas}}x)</button>`).join('')
+    : '<span style="color:#556">Nenhuma leitura pendente.</span>';
+
+  $('#assoc-ra').innerHTML = alunos.map(a =>
+    `<option value="${{esc(a.token)}}"${{raParam && a.token === raParam ? ' selected' : ''}}>${{esc(a.nome)}} — ${{esc(a.cargo)}} (${{esc(a.token)}}) [${{esc(a.uid_carteirinha || 'SEM UID')}}]</option>`
+  ).join('');
+
+  $('#cred-tbody').innerHTML = alunos.map(a => `
+    <tr>
+      <td><strong>${{esc(a.nome)}}</strong></td>
+      <td>${{esc(a.cargo)}}</td>
+      <td><code>${{esc(a.token)}}</code></td>
+      <td>${{a.uid_carteirinha ? `<code>${{esc(a.uid_carteirinha)}}</code>` : '<span style="color:#888">—</span>'}}</td>
+      <td>${{a.codigo_hce ? `<code>${{esc(a.codigo_hce)}}</code>` : '<span style="color:#888">—</span>'}}</td>
+      <td><span class="pill-st ${{esc(a.status)}}">${{esc(a.status).toUpperCase()}}</span></td>
+      <td>${{a.uid_carteirinha ? `<button type="button" class="btn-sigaa warn" style="padding:3px 7px" onclick="desvincular('${{esc(a.token)}}')">Desvincular UID</button>` : '—'}}</td>
+    </tr>
+  `).join('');
+}}
+
+async function registrarScan(uid, origem) {{
+  const r = await fetch('/api/admin/scanner', {{
+    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ uid, origem }})
   }});
-  alertSigaa(`Status do RA ${{sel.dataset.ra}} atualizado para ${{sel.value.toUpperCase()}}.`);
-  await carregarPainel();
+  const d = await r.json();
+  if (d.ja_associado && d.aluno) {{
+    flash(`Cartão ${{uid}} já associado a ${{d.aluno.nome}} (${{d.aluno.token}}).`);
+  }} else {{
+    $('#assoc-uid').value = uid;
+    flash(`UID ${{uid}} capturado no Backlog! Selecione o usuário e clique em Associar.`);
+  }}
+  carregar();
+}}
+
+function simularScan() {{
+  const u = $('#manual-scan').value.trim().toUpperCase();
+  if (!u) return;
+  $('#manual-scan').value = '';
+  registrarScan(u, 'Scanner Manual Backlog');
+}}
+
+$('#btn-scan').onclick = async () => {{
+  if ('NDEFReader' in window) {{
+    try {{
+      const reader = new NDEFReader();
+      await reader.scan();
+      flash('Scanner NFC ativo! Encoste a carteirinha física no celular...');
+      reader.onreading = ev => {{
+        const uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase();
+        if (uid) registrarScan(uid, 'Scanner NFC Celular');
+      }};
+    }} catch (e) {{ alert('Erro NFC: ' + (e.message || '')); }}
+  }} else {{
+    alert('Web NFC disponível no Chrome para Android.');
+  }}
 }};
 
-async function desvincularUid(ra) {{
+$('#btn-assoc').onclick = async () => {{
+  const ra = $('#assoc-ra').value;
+  const uid_fisico = $('#assoc-uid').value.trim();
+  const codigo_hce = $('#assoc-hce').value.trim();
+  if (!uid_fisico) {{ alert('Informe o UID físico.'); return; }}
+  const r = await fetch('/api/admin/associar-uid', {{
+    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ ra, uid_fisico, codigo_hce: codigo_hce || null }})
+  }});
+  const d = await r.json();
+  if (!r.ok) {{ alert(d.detail || 'Erro'); return; }}
+  $('#assoc-uid').value = ''; $('#assoc-hce').value = '';
+  flash(`UID ${{d.aluno.uid_carteirinha}} associado ao usuário ${{d.aluno.nome}}!`);
+  carregar();
+}};
+
+async function desvincular(ra) {{
   await fetch('/api/admin/desvincular-uid', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
+    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
     body: JSON.stringify({{ ra }})
   }});
-  alertSigaa(`UID desvinculado do RA ${{ra}}.`);
-  await carregarPainel();
+  flash(`UID desvinculado de ${{ra}}.`);
+  carregar();
 }}
 
-async function excluirAluno(ra) {{
-  if (!confirm(`Remover o discente RA ${{ra}} do banco legado?`)) return;
-  await fetch(`/api/admin/aluno/${{encodeURIComponent(ra)}}`, {{ method: 'DELETE' }});
-  alertSigaa(`Discente RA ${{ra}} removido.`);
-  await carregarPainel();
-}}
-
-$('#btn-emitir-wallet').onclick = async () => {{
-  const a = alunos.find(x => x.token === selectedRa);
-  if (!a || !a.uid_carteirinha) {{
-    alert('Associe um UID físico ao discente antes de emitir para a Wallet.');
-    return;
-  }}
-  const baseWallet = ($('#wallet-base-url').value || '{html.escape(WALLET_PUBLIC_URL)}').trim().replace(/[/]+$/, '');
-  try {{ localStorage.setItem('sigaa-wallet-url', baseWallet); }} catch (_) {{}}
-  const tokenCatraca = a.codigo_hce || a.uid_carteirinha;
-  try {{
-    await fetch(`${{BROKER_URL}}/wallet/provisionar`, {{
-      method: 'POST',
-      headers: {{ 'Content-Type': 'application/json' }},
-      body: JSON.stringify({{ token: tokenCatraca, origem: 'sigaa_admin' }})
-    }});
-    carregarLogsBroker();
-  }} catch (_) {{}}
-  const urlWallet = `${{baseWallet}}/wally.html?uid=${{encodeURIComponent(a.uid_carteirinha)}}`;
-  $('#wallet-qr').innerHTML = qrSvg(urlWallet);
-  $('#wallet-direct-link').href = urlWallet;
-  $('#wallet-qr-box').classList.add('open');
-  $('#link-wallet-top').href = urlWallet;
-  $('#side-wallet-link').href = urlWallet;
-}};
-
-async function carregarLogsBroker() {{
-  const tb = $('#logs-tbody');
+async function carregarLogs() {{
   try {{
     const r = await fetch(`${{BROKER_URL}}/logs`);
     const d = await r.json();
-    const logs = (d.logs || []).slice(0, 12);
-    tb.innerHTML = logs.length
+    const logs = d.logs || [];
+    $('#logs-tbody').innerHTML = logs.length
       ? logs.map(l => `<tr><td>${{esc((l.timestamp || '').replace('T', ' '))}}</td><td>${{esc(l.recurso)}}</td><td><code>${{esc(l.token)}}</code></td><td><span class="pill-st ${{l.autorizado ? 'ativo' : 'trancado'}}">${{l.autorizado ? 'Liberado' : 'Negado'}}</span></td><td>${{esc(l.motivo)}}</td></tr>`).join('')
-      : '<tr><td colspan="5" style="text-align:center;color:#556">Nenhum evento registrado no Broker ainda.</td></tr>';
+      : '<tr><td colspan="5" style="text-align:center;color:#556">Nenhum acesso registrado no Broker ainda.</td></tr>';
   }} catch (_) {{
-    tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8A2F12">Broker offline ou acordando...</td></tr>';
+    $('#logs-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8A2F12">Broker offline ou acordando...</td></tr>';
   }}
 }}
 
-try {{
-  const savedWalletUrl = localStorage.getItem('sigaa-wallet-url');
-  if (savedWalletUrl) {{
-    $('#wallet-base-url').value = savedWalletUrl;
-    $('#link-wallet-top').href = savedWalletUrl.replace(/[/]+$/, '') + '/wally.html';
-    $('#side-wallet-link').href = savedWalletUrl.replace(/[/]+$/, '') + '/wally.html';
-  }}
-}} catch (_) {{}}
-carregarPainel();
-carregarLogsBroker();
-setInterval(carregarPainel, 5000);
-setInterval(carregarLogsBroker, 4000);
+carregar();
+carregarLogs();
+setInterval(carregar, 5000);
+setInterval(carregarLogs, 4000);
 </script>
 </body>
 </html>"""
@@ -1736,12 +1465,17 @@ setInterval(carregarLogsBroker, 4000);
 
 @app.get("/", response_class=HTMLResponse)
 def sigaa_home():
-    return render_sigaa_html()
+    return render_sigaa_admin_html()
 
 
 @app.get("/admin", response_class=HTMLResponse)
 def painel_admin_html():
-    return render_sigaa_html()
+    return render_sigaa_admin_html()
+
+
+@app.get("/backlog", response_class=HTMLResponse)
+def backlog_html():
+    return render_backlog_html()
 
 
 @app.get("/health")

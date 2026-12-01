@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backlog — Credenciais, UID &amp; Acessos (Wally)</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--err:#ef4444;--warn:#f59e0b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);padding:20px 16px 48px}
+  .wrap{max-width:1040px;margin:0 auto;display:grid;gap:18px}
+  .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  .nav{display:flex;gap:8px;flex-wrap:wrap}
+  .nav a{text-decoration:none;color:var(--text);border:1px solid var(--border);padding:8px 13px;border-radius:8px;font-size:13.5px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px}
+  h1{margin:0 0 4px;font-size:22px}
+  h2{margin:0 0 10px;font-size:17px}
+  .muted{color:var(--muted);font-size:13px;margin:0 0 12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
+  input,select{padding:11px 12px;border-radius:9px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-size:15px}
+  button{background:var(--accent);color:#0f172a;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
+  button.nfc{background:var(--ok);color:#052e16}
+  button.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+  button.del{background:var(--err);color:#fff;padding:5px 10px;font-size:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:#334155;color:#f8fafc;border:1px solid #475569;padding:7px 12px;border-radius:999px;font-size:13px}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:680px}
+  th,td{text-align:left;padding:10px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-size:11.5px;text-transform:uppercase}
+  code{background:#0f172a;padding:2px 6px;border-radius:6px;font-size:12px}
+  .badge{padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700}
+  .badge.ativo,.badge.ok{background:rgba(34,197,94,.2);color:var(--ok)}
+  .badge.inadimplente{background:rgba(245,158,11,.2);color:var(--warn)}
+  .badge.trancado,.badge.fail{background:rgba(239,68,68,.2);color:var(--err)}
+  #msg{padding:12px;border-radius:10px;display:none;font-weight:600}
+  #msg.show{display:block;background:rgba(56,189,248,.16);border:1px solid var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>📋 Backlog — Credenciais, UID &amp; Acessos</h1>
+      <p class="muted" style="margin:0">Área técnica separada da Wallet do usuário: scanner de UID, tokens HCE e logs da catraca.</p>
+    </div>
+    <div class="nav">
+      <a href="index.html">🧭 Hub</a>
+      <a href="https://legacy-system-cyc5.onrender.com/admin" target="_blank">🏛️ SIGAA Admin</a>
+      <a href="wally.html">📱 Wallet Usuário</a>
+      <a href="demo_broker.html">🔐 Demo Catraca</a>
+    </div>
+  </div>
+
+  <div id="msg"></div>
+
+  <!-- 1. CADASTRO DE UID PELO SCANNER DO CELULAR -->
+  <div class="card">
+    <h2>📡 Cadastro de UID via Scanner NFC do Celular</h2>
+    <p class="muted">Leia o cartão físico no celular ou clique em um UID não associado capturado recentemente pelo App / Catraca.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px">
+      <button type="button" class="nfc" id="btn-scan">📡 Escanear Cartão NFC (Celular)</button>
+      <input id="manual-scan" placeholder="Ou simular leitura UID (ex: 9B8929F0)" style="flex:1;min-width:210px">
+      <button type="button" class="ghost" id="btn-manual-scan">Registrar Leitura</button>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Cartões não vinculados recentes (clique para preencher):</div>
+    <div class="chips" id="chips">Carregando...</div>
+
+    <div class="grid" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
+      <label style="grid-column:1/-1">Usuário cadastrado no SIGAA (Matrícula / RA)
+        <select id="assoc-ra"></select>
+      </label>
+      <label>UID Físico *<input id="assoc-uid" placeholder="Ex: 536BCD0D"></label>
+      <label>Código HCE (Catraca — opcional)<input id="assoc-hce" placeholder="Automático se vazio"></label>
+    </div>
+    <div style="margin-top:12px"><button type="button" id="btn-assoc">🔗 Associar UID ao Usuário</button></div>
+  </div>
+
+  <!-- 2. CREDENCIAIS EMITIDAS (UID / HCE) -->
+  <div class="card">
+    <div class="top" style="margin-bottom:8px">
+      <h2 style="margin:0">🔑 Credenciais no Banco Legado (<span id="count">0</span>)</h2>
+      <button type="button" class="ghost" style="padding:7px 12px;font-size:12.5px" id="btn-refresh">↻ Atualizar</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Usuário</th><th>Cargo</th><th>Matrícula</th><th>UID Físico</th><th>Código HCE</th><th>Status</th><th>Ações</th></tr></thead>
+        <tbody id="cred-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. ACESSOS NA CATRACA (LOGS DO BROKER) -->
+  <div class="card">
+    <div class="top" style="margin-bottom:8px">
+      <h2 style="margin:0">🚪 Histórico de Acessos na Catraca (Broker LGPD)</h2>
+      <button type="button" class="ghost" style="padding:7px 12px;font-size:12.5px" id="btn-logs">↻ Atualizar Logs</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Horário</th><th>Recurso</th><th>Token (UID / HCE)</th><th>Decisão</th><th>Motivo</th></tr></thead>
+        <tbody id="logs-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const LEGACY_URL = 'https://legacy-system-cyc5.onrender.com';
+const BROKER_URL = 'https://wally-5yxw.onrender.com';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+const flash = txt => { const e = $('#msg'); e.textContent = txt; e.className = 'show'; };
+
+async function carregar() {
+  try {
+    const r = await fetch(`${LEGACY_URL}/api/admin/painel`);
+    const d = await r.json();
+    const alunos = d.alunos || [];
+    const inv = d.cartoes_invalidos || [];
+
+    $('#chips').innerHTML = inv.length
+      ? inv.map(c => `<button type="button" class="chip" data-uid="${esc(c.uid)}">${esc(c.uid)} (${esc(c.origem)} · ${c.tentativas}x)</button>`).join('')
+      : '<span class="muted" style="margin:0">Nenhuma leitura pendente.</span>';
+
+    $('#assoc-ra').innerHTML = alunos.map(a =>
+      `<option value="${esc(a.token)}">${esc(a.nome)} — ${esc(a.cargo)} (${esc(a.token)}) [${esc(a.uid_carteirinha || 'SEM UID')}]</option>`
+    ).join('');
+
+    $('#count').textContent = alunos.length;
+    $('#cred-tbody').innerHTML = alunos.map(a => `
+      <tr>
+        <td><strong>${esc(a.nome)}</strong></td>
+        <td>${esc(a.cargo)}</td>
+        <td><code>${esc(a.token)}</code></td>
+        <td>${a.uid_carteirinha ? `<code>${esc(a.uid_carteirinha)}</code>` : '—'}</td>
+        <td>${a.codigo_hce ? `<code>${esc(a.codigo_hce)}</code>` : '—'}</td>
+        <td><span class="badge ${esc(a.status)}">${esc(a.status).toUpperCase()}</span></td>
+        <td>
+          ${a.uid_carteirinha ? `<a href="wally.html?uid=${encodeURIComponent(a.uid_carteirinha)}" style="color:var(--accent);margin-right:8px;font-size:12.5px">Abrir na Wallet</a>` : ''}
+          ${a.uid_carteirinha ? `<button type="button" class="del unbind" data-ra="${esc(a.token)}">Desvincular</button>` : '—'}
+        </td>
+      </tr>
+    `).join('');
+  } catch (_) {
+    $('#chips').textContent = 'Erro ao conectar ao sistema legado.';
+  }
+}
+
+async function registrarScan(uid, origem) {
+  const r = await fetch(`${LEGACY_URL}/api/admin/scanner`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid, origem })
+  });
+  const d = await r.json();
+  if (d.ja_associado && d.aluno) {
+    flash(`Cartão ${uid} já está associado a ${d.aluno.nome} (${d.aluno.token}).`);
+  } else {
+    $('#assoc-uid').value = uid;
+    flash(`UID ${uid} capturado no Backlog! Escolha o usuário e clique em Associar.`);
+  }
+  carregar();
+}
+
+$('#btn-scan').onclick = async () => {
+  if ('NDEFReader' in window) {
+    try {
+      const reader = new NDEFReader();
+      await reader.scan();
+      flash('Scanner NFC ativo! Aproxime o cartão físico do celular...');
+      reader.onreading = ev => {
+        const uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase();
+        if (uid) registrarScan(uid, 'Scanner NFC Celular');
+      };
+    } catch (e) { alert('Erro NFC: ' + (e.message || '')); }
+  } else {
+    alert('Web NFC funciona no Chrome para Android. Use o campo ao lado para simular.');
+  }
+};
+
+$('#btn-manual-scan').onclick = () => {
+  const u = $('#manual-scan').value.trim().toUpperCase();
+  if (!u) return;
+  $('#manual-scan').value = '';
+  registrarScan(u, 'Scanner Manual Backlog');
+};
+
+$('#chips').onclick = e => {
+  const b = e.target.closest('button[data-uid]');
+  if (!b) return;
+  $('#assoc-uid').value = b.dataset.uid;
+  flash('UID ' + b.dataset.uid + ' preenchido.');
+};
+
+$('#btn-assoc').onclick = async () => {
+  const ra = $('#assoc-ra').value;
+  const uid_fisico = $('#assoc-uid').value.trim();
+  const codigo_hce = $('#assoc-hce').value.trim();
+  if (!uid_fisico) { alert('Informe o UID físico.'); return; }
+  const r = await fetch(`${LEGACY_URL}/api/admin/associar-uid`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ra, uid_fisico, codigo_hce: codigo_hce || null })
+  });
+  const d = await r.json();
+  if (!r.ok) { alert(d.detail || 'Erro'); return; }
+  $('#assoc-uid').value = ''; $('#assoc-hce').value = '';
+  flash(`UID ${d.aluno.uid_carteirinha} associado a ${d.aluno.nome}!`);
+  carregar();
+};
+
+$('#cred-tbody').onclick = async e => {
+  const b = e.target.closest('.unbind');
+  if (!b) return;
+  await fetch(`${LEGACY_URL}/api/admin/desvincular-uid`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ra: b.dataset.ra })
+  });
+  flash('UID desvinculado.');
+  carregar();
+};
+
+async function carregarLogs() {
+  try {
+    const r = await fetch(`${BROKER_URL}/logs`);
+    const d = await r.json();
+    const logs = d.logs || [];
+    $('#logs-tbody').innerHTML = logs.length
+      ? logs.map(l => `<tr><td>${esc((l.timestamp || '').replace('T', ' '))}</td><td>${esc(l.recurso)}</td><td><code>${esc(l.token)}</code></td><td><span class="badge ${l.autorizado ? 'ok' : 'fail'}">${l.autorizado ? 'Liberado' : 'Negado'}</span></td><td>${esc(l.motivo)}</td></tr>`).join('')
+      : '<tr><td colspan="5" style="text-align:center;color:var(--muted)">Nenhum acesso registrado ainda.</td></tr>';
+  } catch (_) {
+    $('#logs-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--err)">Broker offline ou acordando...</td></tr>';
+  }
+}
+
+$('#btn-refresh').onclick = carregar;
+$('#btn-logs').onclick = carregarLogs;
+carregar();
+carregarLogs();
+setInterval(carregarLogs, 4000);
+</script>
+</body>
+</html>
