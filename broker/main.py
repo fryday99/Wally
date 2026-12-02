@@ -101,46 +101,12 @@ def construir_registro(
     campos: list[str],
     duracao_ms: int,
 ) -> dict:
-    campos_recebidos = campos or ["autorizado", "status_geral"]
-    etapas_coleta = [
-        {
-            "etapa": 1,
-            "titulo": "Leitura na Catraca",
-            "detalhe": f"Origem: {origem_leitura} · Recebido apenas token opaco '{token}' (sem nome/CPF/RA).",
-            "dados_trafegados": {"token": token, "recurso": recurso},
-        },
-        {
-            "etapa": 2,
-            "titulo": "Consulta ao Banco Institucional",
-            "detalhe": f"Broker enviou GET /validar?id={token}&recurso={recurso} ({duracao_ms} ms).",
-            "dados_trafegados": {"id": token, "recurso": recurso},
-        },
-        {
-            "etapa": 3,
-            "titulo": "Filtragem LGPD (Resposta Mínima)",
-            "detalhe": f"Broker recebeu somente {campos_recebidos}. Dados pessoais permaneceram isolados.",
-            "campos_recebidos": campos_recebidos,
-            "dados_nao_coletados": DADOS_NAO_COLETADOS,
-        },
-        {
-            "etapa": 4,
-            "titulo": "Decisão da Catraca",
-            "detalhe": f"{'LIBERADO' if autorizado else 'NEGADO'} · motivo: {motivo}.",
-            "autorizado": autorizado,
-            "motivo": motivo,
-        },
-    ]
     return {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "token": token,
         "recurso": recurso,
-        "origem_leitura": origem_leitura,
         "autorizado": autorizado,
         "motivo": motivo,
-        "duracao_ms": duracao_ms,
-        "campos_recebidos_da_instituicao": campos_recebidos,
-        "dados_nao_coletados": DADOS_NAO_COLETADOS,
-        "etapas_coleta": etapas_coleta,
     }
 
 

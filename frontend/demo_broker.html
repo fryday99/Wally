@@ -228,8 +228,19 @@ document.getElementById("btn-test-ra").onclick = () => {
 };
 
 let ultimoLogChave = null;
+let escutaInicializada = false;
 
-function animarPassagemCompare(log, nomeUsuario) {
+function formatarBrokerMinimo(log) {
+  return {
+    timestamp: log.timestamp,
+    token: log.token,
+    recurso: log.recurso,
+    autorizado: log.autorizado,
+    motivo: log.motivo,
+  };
+}
+
+function animarPassagemCompare(log) {
   const banner = document.getElementById("compare-anim");
   const icon = document.getElementById("compare-anim-icon");
   const title = document.getElementById("compare-anim-title");
@@ -239,29 +250,23 @@ function animarPassagemCompare(log, nomeUsuario) {
   const ok = Boolean(log.autorizado);
   banner.classList.add("show", ok ? "ok" : "fail");
   icon.textContent = ok ? "🟢" : "🔴";
-  title.textContent = ok
-    ? `Catraca Liberada — ${nomeUsuario || log.token}`
-    : `Acesso Negado — ${nomeUsuario || log.token}`;
-  const coletado = (log.campos_recebidos_da_instituicao || []).join(", ");
-  sub.textContent = `${log.origem_leitura || log.recurso} · Token: ${log.token} · Coletado pelo Broker: [${coletado}]`;
+  title.textContent = ok ? "Catraca Liberada" : "Acesso Negado";
+  sub.textContent = `Token: ${log.token} · ${log.origem_leitura || log.recurso}`;
 }
 
 async function atualizarComparacao(token, logPronto) {
   const fullEl = document.getElementById("compare-full");
   const brokerEl = document.getElementById("compare-broker");
-  let nomeUsuario = "";
   try {
     const r = await fetch(`${LEGACY_URL}/interno/aluno?id=${encodeURIComponent(token)}`);
-    const dadosCompletos = await r.json();
-    nomeUsuario = dadosCompletos.nome || "";
-    fullEl.textContent = JSON.stringify(dadosCompletos, null, 2);
+    fullEl.textContent = JSON.stringify(await r.json(), null, 2);
   } catch (_) {
     fullEl.textContent = `Erro ao consultar ${LEGACY_URL}`;
   }
 
   if (logPronto) {
-    brokerEl.textContent = JSON.stringify(logPronto, null, 2);
-    animarPassagemCompare(logPronto, nomeUsuario);
+    brokerEl.textContent = JSON.stringify(formatarBrokerMinimo(logPronto), null, 2);
+    animarPassagemCompare(logPronto);
     return;
   }
 
@@ -273,8 +278,8 @@ async function atualizarComparacao(token, logPronto) {
     });
     const log = await r.json();
     ultimoLogChave = `${log.timestamp}|${log.token}`;
-    brokerEl.textContent = JSON.stringify(log, null, 2);
-    animarPassagemCompare(log, nomeUsuario);
+    brokerEl.textContent = JSON.stringify(formatarBrokerMinimo(log), null, 2);
+    animarPassagemCompare(log);
   } catch (_) {
     brokerEl.textContent = `Erro ao consultar ${BROKER_URL}`;
   }
@@ -293,8 +298,13 @@ async function escutarCatracaAoVivo() {
     const resp = await fetch(`${BROKER_URL}/logs`);
     const data = await resp.json();
     const ultimo = data.logs && data.logs[0];
-    if (!ultimo) return;
+    if (!ultimo) { escutaInicializada = true; return; }
     const chave = `${ultimo.timestamp}|${ultimo.token}`;
+    if (!escutaInicializada) {
+      ultimoLogChave = chave;
+      escutaInicializada = true;
+      return;
+    }
     if (chave !== ultimoLogChave) {
       ultimoLogChave = chave;
       const sel = document.getElementById("compare-token");
