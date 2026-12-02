@@ -35,6 +35,14 @@
   .refresh{background:transparent;border:1px solid var(--border);color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;margin-bottom:16px;font-size:13px}
   .empty{color:var(--muted);text-align:center;padding:40px 0}
   .note{font-size:13px;color:var(--muted);margin-top:20px;padding:14px;background:var(--card);border-radius:10px;border:1px solid var(--border)}
+  .live-banner{display:none;align-items:center;gap:14px;padding:14px 18px;border-radius:12px;margin-bottom:18px;border:1px solid var(--border);background:var(--card)}
+  .live-banner.show{display:flex;animation:gatePop .55s cubic-bezier(.2,.9,.3,1.1)}
+  .live-banner.ok{background:rgba(34,197,94,.14);border-color:var(--green)}
+  .live-banner.fail{background:rgba(239,68,68,.14);border-color:var(--red)}
+  .live-gate{font-size:28px;line-height:1}
+  .live-banner.ok .live-gate{animation:gateSwing .7s ease-out}
+  @keyframes gatePop{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes gateSwing{0%{transform:rotate(0deg)}45%{transform:rotate(-24deg) scale(1.15)}100%{transform:rotate(0deg)}}
 </style>
 </head>
 <body>
@@ -84,9 +92,20 @@
   </div>
 
   <div id="view-compare" class="view">
-    <label for="compare-token">Escolha um aluno para comparar</label>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+      <label for="compare-token" style="margin:0">Escolha um aluno para comparar (ou passe na catraca ao vivo)</label>
+      <span style="font-size:12px;color:var(--green);font-weight:600">● Escutando catraca ao vivo</span>
+    </div>
     <select id="compare-token"></select>
-    <button class="approach-btn" id="btn-compare-run" style="margin-bottom:24px;">Comparar</button>
+    <button class="approach-btn" id="btn-compare-run" style="margin-bottom:18px;">Comparar</button>
+
+    <div id="compare-anim" class="live-banner">
+      <div class="live-gate" id="compare-anim-icon">🚧</div>
+      <div>
+        <div style="font-weight:700;font-size:15px" id="compare-anim-title">Aguardando passagem na catraca...</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px" id="compare-anim-sub"></div>
+      </div>
+    </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       <div>
@@ -208,24 +227,83 @@ document.getElementById("btn-test-ra").onclick = () => {
   dispararAcesso(ra);
 };
 
-document.getElementById("btn-compare-run").onclick = async () => {
-  const token = document.getElementById("compare-token").value;
+let ultimoLogChave = null;
+
+function animarPassagemCompare(log, nomeUsuario) {
+  const banner = document.getElementById("compare-anim");
+  const icon = document.getElementById("compare-anim-icon");
+  const title = document.getElementById("compare-anim-title");
+  const sub = document.getElementById("compare-anim-sub");
+  banner.classList.remove("show", "ok", "fail");
+  void banner.offsetWidth;
+  const ok = Boolean(log.autorizado);
+  banner.classList.add("show", ok ? "ok" : "fail");
+  icon.textContent = ok ? "🟢" : "🔴";
+  title.textContent = ok
+    ? `Catraca Liberada — ${nomeUsuario || log.token}`
+    : `Acesso Negado — ${nomeUsuario || log.token}`;
+  const coletado = (log.campos_recebidos_da_instituicao || []).join(", ");
+  sub.textContent = `${log.origem_leitura || log.recurso} · Token: ${log.token} · Coletado pelo Broker: [${coletado}]`;
+}
+
+async function atualizarComparacao(token, logPronto) {
   const fullEl = document.getElementById("compare-full");
   const brokerEl = document.getElementById("compare-broker");
-  fullEl.textContent = "Carregando..."; brokerEl.textContent = "Carregando...";
+  let nomeUsuario = "";
   try {
     const r = await fetch(`${LEGACY_URL}/interno/aluno?id=${encodeURIComponent(token)}`);
-    fullEl.textContent = JSON.stringify(await r.json(), null, 2);
-  } catch (_) { fullEl.textContent = `Erro ao consultar ${LEGACY_URL}`; }
+    const dadosCompletos = await r.json();
+    nomeUsuario = dadosCompletos.nome || "";
+    fullEl.textContent = JSON.stringify(dadosCompletos, null, 2);
+  } catch (_) {
+    fullEl.textContent = `Erro ao consultar ${LEGACY_URL}`;
+  }
+
+  if (logPronto) {
+    brokerEl.textContent = JSON.stringify(logPronto, null, 2);
+    animarPassagemCompare(logPronto, nomeUsuario);
+    return;
+  }
+
   try {
     const r = await fetch(`${BROKER_URL}/acesso`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token, recurso: "catraca_principal" }),
     });
-    brokerEl.textContent = JSON.stringify(await r.json(), null, 2);
-  } catch (_) { brokerEl.textContent = `Erro ao consultar ${BROKER_URL}`; }
+    const log = await r.json();
+    ultimoLogChave = `${log.timestamp}|${log.token}`;
+    brokerEl.textContent = JSON.stringify(log, null, 2);
+    animarPassagemCompare(log, nomeUsuario);
+  } catch (_) {
+    brokerEl.textContent = `Erro ao consultar ${BROKER_URL}`;
+  }
+}
+
+document.getElementById("btn-compare-run").onclick = () => {
+  const token = document.getElementById("compare-token").value;
+  document.getElementById("compare-full").textContent = "Carregando...";
+  document.getElementById("compare-broker").textContent = "Carregando...";
+  atualizarComparacao(token, null);
 };
+
+async function escutarCatracaAoVivo() {
+  if (!viewCompare.classList.contains("active")) return;
+  try {
+    const resp = await fetch(`${BROKER_URL}/logs`);
+    const data = await resp.json();
+    const ultimo = data.logs && data.logs[0];
+    if (!ultimo) return;
+    const chave = `${ultimo.timestamp}|${ultimo.token}`;
+    if (chave !== ultimoLogChave) {
+      ultimoLogChave = chave;
+      const sel = document.getElementById("compare-token");
+      const match = [...sel.options].find(o => o.value === ultimo.token);
+      if (match) sel.value = ultimo.token;
+      atualizarComparacao(ultimo.token, ultimo);
+    }
+  } catch (_) {}
+}
 
 document.getElementById("btn-refresh").onclick = carregarLogs;
 let logSelecionadoIdx = 0;
@@ -267,7 +345,8 @@ async function carregarLogs() {
 
 setInterval(() => {
   if (viewAdmin.classList.contains("active")) carregarLogs();
-}, 3000);
+  if (viewCompare.classList.contains("active")) escutarCatracaAoVivo();
+}, 2000);
 
 carregarOpcoes();
 </script>
