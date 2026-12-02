@@ -71,6 +71,10 @@
       <button class="approach-btn ghost" id="btn-test-ra">🧪 Testar envio de RA direto (deve negar)</button>
 
       <div class="result" id="result"></div>
+      <div id="trace-box" style="display:none;margin-top:16px;text-align:left;background:#0f172a;border:1px solid var(--border);border-radius:12px;padding:14px">
+        <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:10px">📡 Processo de Coleta de Informações no Broker</div>
+        <div id="trace-steps" style="display:grid;gap:8px;font-size:12.5px"></div>
+      </div>
     </div>
     <p class="note">
       A catraca envia apenas o <code>UID / Código HCE</code> para <code>POST /acesso</code> no Broker.
@@ -97,9 +101,16 @@
   </div>
 
   <div id="view-admin" class="view">
-    <button class="refresh" id="btn-refresh">↻ Atualizar logs</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+      <button class="refresh" id="btn-refresh" style="margin-bottom:0">↻ Atualizar logs</button>
+      <span style="font-size:12.5px;color:var(--green);font-weight:600">● Monitor ao vivo (atualiza a cada 3s)</span>
+    </div>
+    <div id="admin-trace-box" style="display:none;margin-bottom:18px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px">
+      <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px" id="admin-trace-title">📡 Última Coleta na Catraca</div>
+      <div id="admin-trace-steps" style="display:grid;gap:8px;font-size:12.5px"></div>
+    </div>
     <table>
-      <thead><tr><th>Horário</th><th>Token (UID / HCE)</th><th>Recurso</th><th>Resultado</th><th>Motivo</th></tr></thead>
+      <thead><tr><th>Horário</th><th>Origem</th><th>Token (UID / HCE)</th><th>Campos Coletados</th><th>Resultado</th></tr></thead>
       <tbody id="logs-body"></tbody>
     </table>
     <div class="empty" id="empty-msg" style="display:none;">Nenhum acesso registrado ainda.</div>
@@ -148,13 +159,25 @@ async function carregarOpcoes() {
   ).join("");
 }
 
+function renderEtapas(container, etapas) {
+  container.innerHTML = (etapas || []).map(e => `
+    <div style="background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:9px 11px">
+      <strong style="color:var(--accent)">${e.etapa}. ${e.titulo}</strong>
+      <div style="color:var(--text);margin-top:3px">${e.detalhe}</div>
+    </div>
+  `).join("");
+}
+
 async function dispararAcesso(tokenOverride) {
   const token = tokenOverride || document.getElementById("custom-token").value.trim() || document.getElementById("token").value;
   const recurso = document.getElementById("recurso").value;
   const btn = document.getElementById("btn-approach");
   const resultDiv = document.getElementById("result");
+  const traceBox = document.getElementById("trace-box");
+  const traceSteps = document.getElementById("trace-steps");
   btn.disabled = true; btn.textContent = "Consultando...";
   resultDiv.classList.remove("show", "ok", "fail");
+  traceBox.style.display = "none";
   try {
     const resp = await fetch(`${BROKER_URL}/acesso`, {
       method: "POST",
@@ -164,8 +187,12 @@ async function dispararAcesso(tokenOverride) {
     const data = await resp.json();
     resultDiv.classList.add("show", data.autorizado ? "ok" : "fail");
     resultDiv.innerHTML = data.autorizado
-      ? `✅ ACESSO LIBERADO <small>token ${data.token} · ${data.recurso}</small>`
+      ? `✅ ACESSO LIBERADO <small>token ${data.token} · ${data.recurso} · ${data.duracao_ms ?? "—"} ms</small>`
       : `⛔ ACESSO NEGADO <small>token ${data.token} · motivo: ${data.motivo}</small>`;
+    if (data.etapas_coleta && data.etapas_coleta.length) {
+      renderEtapas(traceSteps, data.etapas_coleta);
+      traceBox.style.display = "block";
+    }
   } catch (_) {
     resultDiv.classList.add("show", "fail");
     resultDiv.innerHTML = `⚠️ Não foi possível falar com o broker (${BROKER_URL})`;
@@ -201,18 +228,35 @@ document.getElementById("btn-compare-run").onclick = async () => {
 };
 
 document.getElementById("btn-refresh").onclick = carregarLogs;
+let logSelecionadoIdx = 0;
 async function carregarLogs() {
   const logsBody = document.getElementById("logs-body");
   const emptyMsg = document.getElementById("empty-msg");
+  const adminTraceBox = document.getElementById("admin-trace-box");
+  const adminTraceTitle = document.getElementById("admin-trace-title");
+  const adminTraceSteps = document.getElementById("admin-trace-steps");
   try {
     const resp = await fetch(`${BROKER_URL}/logs`);
     const data = await resp.json();
     logsBody.innerHTML = "";
-    if (!data.logs || !data.logs.length) { emptyMsg.style.display = "block"; return; }
+    if (!data.logs || !data.logs.length) {
+      emptyMsg.style.display = "block";
+      adminTraceBox.style.display = "none";
+      return;
+    }
     emptyMsg.style.display = "none";
-    data.logs.forEach(log => {
+    const ativo = data.logs[logSelecionadoIdx] || data.logs[0];
+    if (ativo && ativo.etapas_coleta) {
+      adminTraceTitle.textContent = `📡 Coleta de Informações — ${ativo.token} (${ativo.origem_leitura || ativo.recurso})`;
+      renderEtapas(adminTraceSteps, ativo.etapas_coleta);
+      adminTraceBox.style.display = "block";
+    }
+    data.logs.forEach((log, idx) => {
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${log.timestamp.replace("T", " ")}</td><td><code>${log.token}</code></td><td>${log.recurso}</td><td><span class="badge ${log.autorizado ? "ok" : "fail"}">${log.autorizado ? "Liberado" : "Negado"}</span></td><td>${log.motivo}</td>`;
+      tr.style.cursor = "pointer";
+      tr.onclick = () => { logSelecionadoIdx = idx; carregarLogs(); };
+      const campos = (log.campos_recebidos_da_instituicao || []).join(", ");
+      tr.innerHTML = `<td>${log.timestamp.replace("T", " ")}</td><td>${log.origem_leitura || log.recurso}</td><td><code>${log.token}</code></td><td><code>${campos}</code></td><td><span class="badge ${log.autorizado ? "ok" : "fail"}">${log.autorizado ? "Liberado" : "Negado"}</span></td>`;
       logsBody.appendChild(tr);
     });
   } catch (_) {
@@ -220,6 +264,10 @@ async function carregarLogs() {
     emptyMsg.style.display = "block";
   }
 }
+
+setInterval(() => {
+  if (viewAdmin.classList.contains("active")) carregarLogs();
+}, 3000);
 
 carregarOpcoes();
 </script>
