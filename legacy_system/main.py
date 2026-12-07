@@ -804,13 +804,18 @@ def api_associar_uid(payload: AssociarUidRequest, request: Request):
     uid = normalizar_uid(payload.uid_fisico)
     if not ra or not uid:
         raise HTTPException(status_code=400, detail="Matrícula/RA e UID físico são obrigatórios.")
-    codigo_hce = normalizar_uid(payload.codigo_hce) if payload.codigo_hce else gerar_codigo_hce(uid)
 
     conn = get_conn()
     try:
         aluno = conn.execute("SELECT * FROM alunos WHERE token = ?", (ra,)).fetchone()
         if not aluno:
             raise HTTPException(status_code=404, detail=f"Usuário {ra} não encontrado.")
+
+        codigo_hce = (
+            normalizar_uid(payload.codigo_hce)
+            if payload.codigo_hce
+            else (aluno["codigo_hce"] or gerar_codigo_hce(uid))
+        )
 
         conflito = conn.execute(
             "SELECT token, nome FROM alunos WHERE (UPPER(uid_carteirinha) = ? OR UPPER(codigo_hce) = ?) AND token != ?",
