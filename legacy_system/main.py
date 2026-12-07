@@ -1109,19 +1109,12 @@ def render_sigaa_admin_html() -> str:
   <div class="sigaa-subbar">
     <div>
       <div><span class="master-badge">ADMINISTRADOR</span><strong>ADMINISTRADOR DO SISTEMA (ADMIN-001)</strong></div>
-      <div style="font-size:10.5px;color:#334;margin-top:2px">Gestão de usuários, dados cadastrais, status de acesso e backlog de cartões NFC/RFID.</div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <a class="btn-sigaa light" href="/backlog">📋 Backlog (UID &amp; Acessos)</a>
-      <a class="btn-sigaa light" href="{html.escape(WALLET_PUBLIC_URL)}/" target="_blank">🧭 Hub de Telas</a>
-      <a class="btn-sigaa" href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Wallet do Usuário</a>
+      <div style="font-size:10.5px;color:#334;margin-top:2px">Gestão de usuários, dados cadastrais e status acadêmico.</div>
     </div>
   </div>
 
   <div class="sigaa-modules">
     <a class="mod-link active" href="/admin">👥 Usuários Cadastrados (Admin)</a>
-    <a class="mod-link" href="/backlog">📋 Backlog (Credenciais, Acessos &amp; Cadastro UID)</a>
-    <a class="mod-link" href="{html.escape(WALLET_PUBLIC_URL)}/demo_broker.html" target="_blank">🔐 Simulador Catraca / Broker</a>
   </div>
 
   <div class="sigaa-body">
@@ -1131,8 +1124,7 @@ def render_sigaa_admin_html() -> str:
       <div class="kpis">
         <div class="kpi"><b id="k-total">0</b><span>Usuários cadastrados</span></div>
         <div class="kpi"><b id="k-ativos">0</b><span>Vínculos ativos</span></div>
-        <div class="kpi"><b id="k-uid">0</b><span>Com cartão associado</span></div>
-        <div class="kpi"><b id="k-pend">0</b><span>UIDs pendentes (Scanner)</span></div>
+        <div class="kpi"><b id="k-inativos">0</b><span>Inativos / Bloqueados</span></div>
       </div>
 
       <!-- TABELA DE USUÁRIOS CADASTRADOS -->
@@ -1197,21 +1189,14 @@ def render_sigaa_admin_html() -> str:
             <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap">
               <button type="submit" class="btn-sigaa" id="btn-save-user">💾 Salvar Usuário</button>
               <button type="button" class="btn-sigaa light" onclick="carregarParaEdicao()">✏️ Carregar Selecionado para Editar</button>
-              <a class="btn-sigaa light" href="/backlog">📋 Ir para Cadastro de UID no Backlog →</a>
             </div>
           </form>
         </div>
+      </div>
     </div>
 
     <!-- SIDEBAR SIGAA -->
     <aside class="sigaa-sidebar">
-      <div class="sigaa-side-links">
-        <a href="/backlog">📋 Abrir Backlog (UID / Acessos)</a>
-        <a href="{html.escape(WALLET_PUBLIC_URL)}/" target="_blank">🧭 Central de Links (Hub)</a>
-        <a href="{html.escape(WALLET_PUBLIC_URL)}/wally.html" target="_blank">🪪 Wallet do Usuário</a>
-        <a href="{html.escape(WALLET_PUBLIC_URL)}/demo_broker.html" target="_blank">🔐 Simulador Catraca / LGPD</a>
-      </div>
-
       <div class="dados-inst">
         <h4>Dados do Usuário Selecionado</h4>
         <div class="sigaa-photo" id="sb-photo">Sem foto</div>
@@ -1227,9 +1212,6 @@ def render_sigaa_admin_html() -> str:
           <div class="k">End. (Sim.):</div><div id="sb-end">—</div>
           <div class="k">E-Mail:</div><div id="sb-email" style="word-break:break-all">—</div>
           <div class="k">Entrada:</div><div id="sb-entrada">—</div>
-        </div>
-        <div style="margin-top:10px;display:grid;gap:6px">
-          <a class="btn-sigaa light" id="sb-backlog-link" href="/backlog" style="justify-content:center">📋 Gerenciar UID no Backlog</a>
         </div>
       </div>
     </aside>
@@ -1266,14 +1248,12 @@ function renderSidebar() {{
   $('#sb-tel').textContent = a.telefone || '—';
   $('#sb-end').textContent = a.endereco || '—';
   $('#sb-photo').innerHTML = a.foto_url_absoluta ? `<img src="${{esc(a.foto_url_absoluta)}}" alt="Foto">` : 'Sem foto';
-  $('#sb-backlog-link').href = `/backlog?ra=${{encodeURIComponent(a.token)}}`;
 }}
 
 function renderTabela() {{
   $('#k-total').textContent = alunos.length;
   $('#k-ativos').textContent = alunos.filter(a => a.status === 'ativo').length;
-  $('#k-uid').textContent = alunos.filter(a => Boolean(a.uid_carteirinha)).length;
-  $('#k-pend').textContent = invalidos.length;
+  $('#k-inativos').textContent = alunos.filter(a => a.status !== 'ativo').length;
   $('#count-alunos').textContent = alunos.length;
 
   const cargosList = ['Estudante', 'Pós-graduação', 'Técnico Administrativo', 'Docente', 'Administrador'];

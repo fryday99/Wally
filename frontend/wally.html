@@ -117,9 +117,6 @@ select{
 .msg{padding:12px;border-radius:12px;font-size:13.5px;font-weight:600;display:none}
 .msg.show{display:block}.msg.ok{background:rgba(22,163,74,.14);color:var(--ok)}.msg.err{background:rgba(220,38,38,.14);color:var(--err)}
 
-.bind-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;background:var(--bg);border:1px solid var(--ln)}
-.bind-tab{border:0;border-radius:10px;padding:9px 10px;background:transparent;color:var(--mu);font:700 13px Outfit,system-ui,sans-serif;cursor:pointer}
-.bind-tab.on{background:var(--sf);color:var(--tx);box-shadow:0 2px 8px -4px rgba(20,48,79,.35)}
 .login-form{display:grid;gap:10px;text-align:left}
 .field-in{width:100%;min-height:46px;padding:10px 13px;border-radius:13px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font:600 14.5px Outfit,system-ui,sans-serif}
 .field-in:focus{outline:2px solid var(--bl);border-color:transparent}
@@ -206,15 +203,10 @@ select{
     </div>
   </section>
 
-  <!-- VINCULAÇÃO DA CARTEIRINHA (LOGIN INSTITUCIONAL OU CARTÃO FÍSICO NFC) -->
+  <!-- VINCULAÇÃO DA CARTEIRINHA (APENAS LOGIN INSTITUCIONAL POR RA/E-MAIL) -->
   <section class="panel hero-scan" id="bind-panel">
-    <div class="nfc-ring" id="bind-icon">🏛️</div>
+    <div class="nfc-ring">🏛️</div>
     <h2 style="margin:0;font-size:21px;font-weight:800" id="bind-title">Adicionar Carteirinha</h2>
-
-    <div class="bind-tabs" role="tablist">
-      <button type="button" class="bind-tab on" id="tab-login">🏛️ Login Institucional</button>
-      <button type="button" class="bind-tab" id="tab-nfc">📡 Cartão NFC</button>
-    </div>
 
     <form id="form-login-inst" class="login-form">
       <input class="field-in" id="login-id" autocomplete="username" required placeholder="E-mail institucional ou RA">
@@ -222,13 +214,6 @@ select{
       <button type="submit" class="btn" id="btn-login-inst">🔐 Entrar com Login Institucional</button>
       <p class="bind-note">Autenticação feita diretamente no sistema da instituição. Sua senha e seus dados pessoais nunca passam pelo Broker da catraca.</p>
     </form>
-
-    <div id="nfc-pane" style="display:none;gap:12px">
-      <p style="margin:0;color:var(--mu);font-size:14px">
-        Aproxime sua carteirinha física na traseira do celular para associar automaticamente ao seu cadastro institucional.
-      </p>
-      <button type="button" class="btn" id="btn-nfc-scan">📲 Ler Carteirinha via NFC</button>
-    </div>
 
     <div class="msg" id="vinculo-msg"></div>
   </section>
@@ -348,7 +333,7 @@ function render(animate = false) {
     `<button type="button" class="pill${!showScanner && i === curIdx ? ' on' : ''}" data-i="${i}">
       <i style="background:${TH[c.nivel]?.[0] || '#EEB90E'}"></i>${esc((c.nome || '').split(' ')[0])}
     </button>`
-  ).join('') + (hasCards ? `<button type="button" class="pill${showScanner ? ' on' : ''}" id="btn-add-more">+ Ler outra</button>` : '');
+  ).join('') + (hasCards ? `<button type="button" class="pill${showScanner ? ' on' : ''}" id="btn-add-more">+ Adicionar outra</button>` : '');
 
   if (!hasCards || showScanner) {
     $('#card-stage').style.display = 'none';
@@ -445,19 +430,6 @@ async function lerEAssociarDoBanco(uidFisico) {
   }
 }
 
-function selecionarAbaVinculo(modo) {
-  const isLogin = modo === 'login';
-  $('#tab-login').classList.toggle('on', isLogin);
-  $('#tab-nfc').classList.toggle('on', !isLogin);
-  $('#form-login-inst').style.display = isLogin ? 'grid' : 'none';
-  $('#nfc-pane').style.display = isLogin ? 'none' : 'grid';
-  $('#bind-icon').textContent = isLogin ? '🏛️' : '📡';
-  $('#vinculo-msg').className = 'msg';
-}
-
-$('#tab-login').onclick = () => selecionarAbaVinculo('login');
-$('#tab-nfc').onclick = () => selecionarAbaVinculo('nfc');
-
 $('#form-login-inst').onsubmit = async e => {
   e.preventDefault();
   const identificador = $('#login-id').value.trim();
@@ -496,55 +468,6 @@ $('#form-login-inst').onsubmit = async e => {
     msg.textContent = 'Não foi possível conectar ao servidor institucional agora.';
   } finally {
     btn.disabled = false;
-  }
-};
-
-window.onNativeNfcRead = uid => {
-  if (uid) lerEAssociarDoBanco(uid);
-};
-
-window.onNativeNfcStatus = status => {
-  const msg = $('#vinculo-msg');
-  if (status === 'aguardando') {
-    msg.className = 'msg show ok';
-    msg.textContent = 'Leitor ativo! Encoste sua carteirinha física na traseira do celular...';
-  } else if (status === 'nfc_desligado') {
-    msg.className = 'msg show err';
-    msg.textContent = 'Ative o NFC nas configurações do seu celular e tente novamente.';
-  } else if (status === 'sem_nfc') {
-    msg.className = 'msg show err';
-    msg.textContent = 'Este aparelho não possui leitor NFC. Use o link/QR emitido pelo administrador.';
-  }
-};
-
-$('#btn-nfc-scan').onclick = async () => {
-  const msg = $('#vinculo-msg');
-  if (window.AndroidWallet && typeof window.AndroidWallet.iniciarLeituraNfc === 'function') {
-    window.AndroidWallet.iniciarLeituraNfc();
-    return;
-  }
-  if ('NDEFReader' in window) {
-    try {
-      const reader = new NDEFReader();
-      await reader.scan();
-      msg.className = 'msg show ok';
-      msg.textContent = 'Leitor ativo! Encoste sua carteirinha física na traseira do celular...';
-      reader.onreading = ev => {
-        const uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase();
-        if (uid) {
-          lerEAssociarDoBanco(uid);
-        } else {
-          msg.className = 'msg show err';
-          msg.textContent = 'Não foi possível ler o identificador do cartão. Tente aproximar novamente.';
-        }
-      };
-    } catch (e) {
-      msg.className = 'msg show err';
-      msg.textContent = 'Permita o acesso ao NFC no aparelho para ler sua carteirinha.';
-    }
-  } else {
-    msg.className = 'msg show err';
-    msg.textContent = 'Leitura NFC indisponível neste dispositivo. Abra pelo app Wally no Android com NFC ativo ou use o link emitido pelo administrador.';
   }
 };
 
