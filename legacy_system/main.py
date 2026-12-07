@@ -222,6 +222,7 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
         ("data_nascimento", "TEXT NOT NULL DEFAULT '01/01/2000'"),
         ("endereco", "TEXT NOT NULL DEFAULT 'Endereço não informado'"),
         ("telefone", "TEXT NOT NULL DEFAULT '(11) 90000-0000'"),
+        ("senha", "TEXT NOT NULL DEFAULT 'ufabc123'"),
     ]
     for nome_col, definicao in alteracoes:
         if nome_col not in cols:
@@ -254,8 +255,8 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
             INSERT OR IGNORE INTO alunos (
                 token, uid_carteirinha, codigo_hce, nome, cpf, email, turma,
                 curso, status, recursos_autorizados, titulo, nivel, validade,
-                foto_url, entrada, cargo
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                foto_url, entrada, cargo, senha
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 "ADMIN-001", "UID-ADMIN-01", "TOKEN_ADMIN_01",
@@ -263,7 +264,7 @@ def migrar_banco_se_necessario(conn: sqlite3.Connection):
                 "admin@ufabc.edu.br", "NTI-ADMIN",
                 "Administração Acadêmica", "ativo",
                 "catraca_principal,biblioteca,refeitorio", "ADMINISTRADOR",
-                "admin", "2029-12-31", "", "2020.1", "Administrador",
+                "admin", "2029-12-31", "", "2020.1", "Administrador", "admin123",
             ),
         )
 
@@ -382,6 +383,7 @@ def absoluto_url(request: Request, caminho: str) -> str:
 
 def serializar_aluno(row: sqlite3.Row, request: Optional[Request] = None) -> dict:
     d = dict(row)
+    d.pop("senha", None)
     cargo = d.get("cargo") or "Estudante"
     nivel, titulo_final = inferir_nivel_e_titulo(cargo, d.get("titulo", ""), d.get("nivel", ""))
     cor_fundo, cor_texto, _ = NIVEL_CORES[nivel]
@@ -459,6 +461,11 @@ class VincularRequest(BaseModel):
     uid: Optional[str] = None
     ra: Optional[str] = None
     matricula: Optional[str] = None
+
+
+class LoginInstitucionalRequest(BaseModel):
+    identificador: str
+    senha: str
 
 
 class ValidarCatracaRequest(BaseModel):
@@ -641,6 +648,48 @@ def vincular_carteirinha(payload: VincularRequest, request: Request):
         conn.close()
 
 
+@app.post("/login-institucional")
+def login_institucional(payload: LoginInstitucionalRequest, request: Request):
+    """Autentica e-mail institucional ou RA + senha direto na instituição (nunca passa pelo Broker)."""
+    ident = payload.identificador.strip()
+    senha = payload.senha.strip()
+    if not ident or not senha:
+        return JSONResponse(status_code=400, content={"autorizado": False, "erro": "Informe e-mail/RA e senha institucional."})
+
+    conn = get_conn()
+    try:
+        aluno = conn.execute(
+            "SELECT * FROM alunos WHERE LOWER(email) = LOWER(?) OR UPPER(token) = UPPER(?)",
+            (ident, ident),
+        ).fetchone()
+        if aluno is None or (aluno["senha"] or "ufabc123") != senha:
+            return JSONResponse(
+                status_code=401,
+                content={"autorizado": False, "erro": "E-mail/RA ou senha institucional inválidos."},
+            )
+
+        status = (aluno["status"] or "").lower()
+        if status != "ativo":
+            return JSONResponse(
+                status_code=403,
+                content={"autorizado": False, "erro": f"Vínculo bloqueado (status: {status.upper()}).", "status": status},
+            )
+
+        if not aluno["codigo_hce"]:
+            hce = (
+                gerar_codigo_hce(aluno["uid_carteirinha"])
+                if aluno["uid_carteirinha"]
+                else f"TOKEN_INST_{uuid.uuid4().hex[:8].upper()}"
+            )
+            conn.execute("UPDATE alunos SET codigo_hce = ? WHERE token = ?", (hce, aluno["token"]))
+            conn.commit()
+            aluno = conn.execute("SELECT * FROM alunos WHERE token = ?", (aluno["token"],)).fetchone()
+
+        return resposta_vincular(aluno, request)
+    finally:
+        conn.close()
+
+
 # --- 3. Rotas internas ---
 
 @app.get("/interno/alunos")
@@ -667,7 +716,9 @@ def visao_interna(id: str = Query(...)):
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Usuário não encontrado")
-        return dict(row)
+        dados = dict(row)
+        dados.pop("senha", None)
+        return dados
     finally:
         conn.close()
 
@@ -851,6 +902,7 @@ async def admin_adicionar(
     data_nascimento: str = Form(""),
     endereco: str = Form(""),
     telefone: str = Form(""),
+    senha: str = Form(""),
     foto: Optional[UploadFile] = File(None),
 ):
     uid_norm = normalizar_uid(uid) or None
@@ -890,7 +942,7 @@ async def admin_adicionar(
                 SET uid_carteirinha = ?, codigo_hce = ?, nome = ?, curso = ?, turma = ?,
                     entrada = ?, status = ?, recursos_autorizados = ?, titulo = ?,
                     nivel = ?, foto_url = ?, cargo = ?, cpf = ?,
-                    data_nascimento = ?, endereco = ?, telefone = ?
+                    data_nascimento = ?, endereco = ?, telefone = ?, senha = ?
                 WHERE token = ?
                 """,
                 (
@@ -904,6 +956,7 @@ async def admin_adicionar(
                     data_nascimento.strip() or existente_ra["data_nascimento"],
                     endereco.strip() or existente_ra["endereco"],
                     telefone.strip() or existente_ra["telefone"],
+                    senha.strip() or existente_ra["senha"],
                     ra,
                 ),
             )
@@ -914,8 +967,8 @@ async def admin_adicionar(
                 INSERT INTO alunos (
                     token, uid_carteirinha, codigo_hce, nome, cpf, email, turma,
                     curso, status, recursos_autorizados, titulo, nivel, validade,
-                    foto_url, entrada, cargo, data_nascimento, endereco, telefone
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    foto_url, entrada, cargo, data_nascimento, endereco, telefone, senha
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ra, uid_norm, hce_norm, nome_norm,
@@ -929,6 +982,7 @@ async def admin_adicionar(
                     data_nascimento.strip() or "01/01/2000",
                     endereco.strip() or "Rua Simulação, 100 - Santo André/SP",
                     telefone.strip() or "(11) 90000-0000",
+                    senha.strip() or "ufabc123",
                 ),
             )
 
@@ -1131,6 +1185,7 @@ def render_sigaa_admin_html() -> str:
             <label class="fld">Nascimento (Simulação)<input class="s-in" name="data_nascimento" id="new-nasc" placeholder="Ex: 15/08/2003"></label>
             <label class="fld">Telefone (Simulação)<input class="s-in" name="telefone" id="new-tel" placeholder="Ex: (11) 99999-0000"></label>
             <label class="fld" style="grid-column:span 2">Endereço (Simulação)<input class="s-in" name="endereco" id="new-end" placeholder="Ex: Rua Simulação, 100 - Santo André/SP"></label>
+            <label class="fld">Senha Institucional<input class="s-in" name="senha" id="new-senha" placeholder="Padrão: ufabc123"></label>
             <label class="fld">Status
               <select class="s-in" name="status" id="new-status">
                 <option value="ativo">ATIVO</option>

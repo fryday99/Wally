@@ -85,7 +85,8 @@ def criar_banco():
             cargo TEXT NOT NULL DEFAULT 'Estudante',
             data_nascimento TEXT NOT NULL DEFAULT '2003-04-15',
             endereco TEXT NOT NULL DEFAULT 'Av. dos Estados, 5001 - Santo André/SP',
-            telefone TEXT NOT NULL DEFAULT '(11) 99999-0000'
+            telefone TEXT NOT NULL DEFAULT '(11) 99999-0000',
+            senha TEXT NOT NULL DEFAULT 'ufabc123'
         )
     """)
 
@@ -117,7 +118,7 @@ def criar_banco():
             "Administração Acadêmica", "ativo",
             "catraca_principal,biblioteca,refeitorio",
             "ADMINISTRADOR", "admin", "2029-12-31", "", "2020.1", "Administrador",
-            "1985-06-10", "Bloco A - Sala 102, Campus Santo André/SP", "(11) 4996-0001",
+            "1985-06-10", "Bloco A - Sala 102, Campus Santo André/SP", "(11) 4996-0001", "admin123",
         )
     ]
 
@@ -144,11 +145,11 @@ def criar_banco():
             "TDB2ESMA002-23SA", curso, "ativo",
             "catraca_principal,biblioteca,refeitorio",
             "ESTUDANTE", "graduacao", "2027-03-31", "",
-            entrada, "Estudante", nasc_ficticio, end_ficticio, tel_ficticio,
+            entrada, "Estudante", nasc_ficticio, end_ficticio, tel_ficticio, "ufabc123",
         ))
 
     cur.executemany(
-        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO alunos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         alunos_db,
     )
 
